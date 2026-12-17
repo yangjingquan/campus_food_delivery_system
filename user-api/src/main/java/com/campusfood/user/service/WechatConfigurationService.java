@@ -1,8 +1,13 @@
 package com.campusfood.user.service;
 
+import com.campusfood.user.dao.WechatConfigMapper;
+import com.campusfood.user.dao.WechatConfigurationDao;
+import com.campusfood.user.dao.WechatSecretMapper;
 import com.campusfood.user.dto.PaymentCredentials;
 import com.campusfood.user.dto.TransferConfiguration;
 import com.campusfood.user.dto.WechatCredentials;
+import com.campusfood.user.entity.WechatConfig;
+import com.campusfood.user.entity.WechatSecret;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -18,24 +23,22 @@ import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 /** Reads the current user mini-program configuration saved by the admin service. */
 @Service
 public class WechatConfigurationService {
-    static final String CURRENT_CONFIG = "SELECT c.user_app_id,s.purpose,s.nonce,s.ciphertext,s.key_fingerprint " +
-        "FROM wechat_config c LEFT JOIN wechat_secret s ON s.id=c.user_secret_id ORDER BY c.id DESC LIMIT 1";
-    static final String CURRENT_APP_ID = "SELECT user_app_id FROM wechat_config ORDER BY id DESC LIMIT 1";
-
-    private final JdbcTemplate db;
+    private final WechatConfigMapper configMapper;
+    private final WechatSecretMapper secretMapper;
+    private final WechatConfigurationDao configurationDao;
     private final String source;
     private final String fallbackAppId;
     private final String fallbackSecret;
     private final String keyFile;
 
-    public WechatConfigurationService(JdbcTemplate db,
+    public WechatConfigurationService(WechatConfigMapper configMapper, WechatSecretMapper secretMapper,
+            WechatConfigurationDao configurationDao,
             @Value("${app.wechat.configuration-source:environment}") String source,
             @Value("${app.wechat.app-id:}") String fallbackAppId,
             @Value("${app.wechat.app-secret:}") String fallbackSecret,
@@ -43,7 +46,9 @@ public class WechatConfigurationService {
         if (!"database".equals(source) && !"environment".equals(source)) {
             throw new IllegalArgumentException("Invalid WeChat configuration source");
         }
-        this.db = db;
+        this.configMapper = configMapper;
+        this.secretMapper = secretMapper;
+        this.configurationDao = configurationDao;
         this.source = source;
         this.fallbackAppId = fallbackAppId;
         this.fallbackSecret = fallbackSecret;
@@ -52,99 +57,101 @@ public class WechatConfigurationService {
 
     public String currentAppId() {
         if (!"database".equals(source)) return fallbackAppId;
-        List<Map<String, Object>> rows = db.queryForList(CURRENT_APP_ID);
-        return rows.isEmpty() ? fallbackAppId : appId(rows.get(0));
+        WechatConfig config = configMapper.findLatestAppId();
+        return config == null ? fallbackAppId : appId(config.getUserAppId());
     }
 
     public WechatCredentials credentials() {
         if (!"database".equals(source)) return checked(fallbackAppId, fallbackSecret);
-        List<Map<String, Object>> rows = db.queryForList(CURRENT_CONFIG);
+        List<Map<String, Object>> rows = configurationDao.findLatestUserConfig();
         if (rows.isEmpty()) throw unavailable();
         Map<String, Object> row = rows.get(0);
-        return checked(appId(row), decrypt(row, "user_appsecret"));
+        return checked(appId(row.get("user_app_id")), decrypt(row.get("purpose"), row.get("nonce"),
+                row.get("ciphertext"), row.get("key_fingerprint"), "user_appsecret"));
     }
 
     public Long currentPaymentVersion() {
         if (!"database".equals(source)) return null;
-        return db.query("""
-                SELECT id, user_app_id, merchant_no, serial_no, public_key_id, payment_callback,
-                    api_v3_secret_id, merchant_private_secret_id, wechat_public_secret_id
-                FROM wechat_config ORDER BY id DESC LIMIT 1
-                """, rs -> {
-            if (!rs.next()) return null;
-            for (String column : List.of("user_app_id", "merchant_no", "serial_no", "public_key_id", "payment_callback")) {
-                if (rs.getString(column).isBlank()) return null;
-            }
-            for (String column : List.of("api_v3_secret_id", "merchant_private_secret_id", "wechat_public_secret_id")) {
-                if (rs.getObject(column) == null) return null;
-            }
-            return rs.getLong("id");
-        });
+        WechatConfig config = configMapper.findLatestPaymentConfig();
+        if (config == null) return null;
+        for (String value : List.of(
+                Objects.toString(config.getUserAppId(), ""),
+                Objects.toString(config.getMerchantNo(), ""),
+                Objects.toString(config.getSerialNo(), ""),
+                Objects.toString(config.getPublicKeyId(), ""),
+                Objects.toString(config.getPaymentCallback(), ""))) {
+            if (value.isBlank()) return null;
+        }
+        if (config.getApiV3SecretId() == null || config.getMerchantPrivateSecretId() == null
+                || config.getWechatPublicSecretId() == null) {
+            return null;
+        }
+        return config.getId();
     }
 
     public PaymentCredentials payment(long version) {
-        Map<String, Object> row = db.queryForMap("SELECT * FROM wechat_config WHERE id=?", version);
-        return new PaymentCredentials(version, appId(row), required(row, "merchant_no"), required(row, "serial_no"),
-            required(row, "public_key_id"), required(row, "payment_callback"),
-            paymentSecret(row, "api_v3_secret_id", "api_v3"),
-            paymentSecret(row, "merchant_private_secret_id", "merchant_private"),
-            paymentSecret(row, "wechat_public_secret_id", "wechat_public"));
+        WechatConfig row = configMapper.selectById(version);
+        if (row == null) throw paymentUnavailable();
+        return new PaymentCredentials(version, appId(row.getUserAppId()), required(row.getMerchantNo()),
+            required(row.getSerialNo()), required(row.getPublicKeyId()), required(row.getPaymentCallback()),
+            paymentSecret(row.getApiV3SecretId(), "api_v3"),
+            paymentSecret(row.getMerchantPrivateSecretId(), "merchant_private"),
+            paymentSecret(row.getWechatPublicSecretId(), "wechat_public"));
     }
 
     public TransferConfiguration currentTransferConfiguration() {
-        return db.query("""
-                SELECT id, user_app_id, merchant_no, serial_no, public_key_id,
-                    merchant_private_secret_id, wechat_public_secret_id
-                FROM wechat_config ORDER BY id DESC LIMIT 1
-                """, rs -> {
-            if (!rs.next()) return null;
-            for (String column : List.of("user_app_id", "merchant_no", "serial_no", "public_key_id")) {
-                if (Objects.toString(rs.getString(column), "").isBlank()) return null;
-            }
-            if (rs.getObject("merchant_private_secret_id") == null || rs.getObject("wechat_public_secret_id") == null) {
-                return null;
-            }
-            return new TransferConfiguration(rs.getLong("id"), rs.getString("user_app_id"));
-        });
+        WechatConfig config = configMapper.findLatestTransferConfig();
+        if (config == null) return null;
+        for (String value : List.of(
+                Objects.toString(config.getUserAppId(), ""),
+                Objects.toString(config.getMerchantNo(), ""),
+                Objects.toString(config.getSerialNo(), ""),
+                Objects.toString(config.getPublicKeyId(), ""))) {
+            if (value.isBlank()) return null;
+        }
+        if (config.getMerchantPrivateSecretId() == null || config.getWechatPublicSecretId() == null) {
+            return null;
+        }
+        return new TransferConfiguration(config.getId(), config.getUserAppId());
     }
 
     /** 新转账使用统一 AppID；已记录渠道的转账按其配置版本与 AppID 查单。 */
     public PaymentCredentials transferPayment(long version, boolean merchant, String appId) {
-        Map<String, Object> row = db.queryForMap("SELECT * FROM wechat_config WHERE id=?", version);
-        String historicalAppId = Objects.toString(row.get(merchant ? "merchant_app_id" : "rider_app_id"), "");
-        if (appId.isBlank() || (!appId.equals(row.get("user_app_id")) && !appId.equals(historicalAppId))) {
+        WechatConfig row = configMapper.selectById(version);
+        if (row == null) throw paymentUnavailable();
+        String historicalAppId = Objects.toString(merchant ? row.getMerchantAppId() : row.getRiderAppId(), "");
+        if (appId.isBlank() || (!appId.equals(row.getUserAppId()) && !appId.equals(historicalAppId))) {
             throw paymentUnavailable();
         }
-        return new PaymentCredentials(version, appId, required(row, "merchant_no"),
-            required(row, "serial_no"), required(row, "public_key_id"), "", "",
-            paymentSecret(row, "merchant_private_secret_id", "merchant_private"),
-            paymentSecret(row, "wechat_public_secret_id", "wechat_public"));
+        return new PaymentCredentials(version, appId, required(row.getMerchantNo()),
+            required(row.getSerialNo()), required(row.getPublicKeyId()), "", "",
+            paymentSecret(row.getMerchantPrivateSecretId(), "merchant_private"),
+            paymentSecret(row.getWechatPublicSecretId(), "wechat_public"));
     }
 
-    private String paymentSecret(Map<String, Object> config, String field, String purpose) {
-        List<Map<String, Object>> rows = db.queryForList(
-            "SELECT purpose,nonce,ciphertext,key_fingerprint FROM wechat_secret WHERE id=?", config.get(field));
-        if (rows.isEmpty()) throw paymentUnavailable();
-        return decrypt(rows.get(0), purpose);
+    private String paymentSecret(Long secretId, String purpose) {
+        WechatSecret secret = secretMapper.findSecretById(secretId);
+        if (secret == null) throw paymentUnavailable();
+        return decrypt(secret.getPurpose(), secret.getNonce(), secret.getCiphertext(), secret.getKeyFingerprint(), purpose);
     }
 
-    private static String required(Map<String, Object> row, String field) {
-        String value = Objects.toString(row.get(field), "").trim();
-        if (value.isEmpty()) throw paymentUnavailable();
-        return value;
+    private static String required(String value) {
+        String trimmed = Objects.toString(value, "").trim();
+        if (trimmed.isEmpty()) throw paymentUnavailable();
+        return trimmed;
     }
 
-    private String decrypt(Map<String, Object> row, String purpose) {
+    private String decrypt(Object actualPurpose, Object nonceRaw, Object ciphertextRaw, Object fingerprintRaw, String purpose) {
         byte[] key = null;
         byte[] plain = null;
         try {
-            if (!purpose.equals(row.get("purpose")) || !(row.get("nonce") instanceof byte[] nonce)
-                    || !(row.get("ciphertext") instanceof byte[] ciphertext) || keyFile.isBlank()) {
+            if (!purpose.equals(actualPurpose) || !(nonceRaw instanceof byte[] nonce)
+                    || !(ciphertextRaw instanceof byte[] ciphertext) || keyFile.isBlank()) {
                 throw new IllegalArgumentException("微信密钥材料不完整");
             }
             key = Base64.getDecoder().decode(Files.readString(Path.of(keyFile), StandardCharsets.US_ASCII).trim());
             if (key.length != 32 || nonce.length != 12) throw new IllegalArgumentException("微信密钥格式错误");
-            String fingerprint = Objects.toString(row.get("key_fingerprint"), "");
+            String fingerprint = Objects.toString(fingerprintRaw, "");
             String actual = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(key));
             if (!fingerprint.isEmpty() && !MessageDigest.isEqual(fingerprint.getBytes(StandardCharsets.US_ASCII),
                     actual.getBytes(StandardCharsets.US_ASCII))) throw new IllegalArgumentException("微信主密钥不匹配");
@@ -165,8 +172,8 @@ public class WechatConfigurationService {
         return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "微信支付暂不可用，请稍后重试");
     }
 
-    private String appId(Map<String, Object> row) {
-        String configured = Objects.toString(row.get("user_app_id"), "").trim();
+    private String appId(Object raw) {
+        String configured = Objects.toString(raw, "").trim();
         return configured.isEmpty() ? fallbackAppId : configured;
     }
 

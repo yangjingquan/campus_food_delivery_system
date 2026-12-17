@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campusfood.user.dao.OrderPricingDao">
+    <select id="findCurrentByMerchants" resultType="java.util.LinkedHashMap">
+        SELECT m.id,c.id AS default_version,COALESCE(r.version,c.id) AS version,
+               c.merchant_settlement_wait_minutes,c.rider_settlement_wait_minutes,
+               IF(r.version IS NULL,'DEFAULT','MERCHANT') AS source,
+               COALESCE(r.fee_mode,IF(c.fee_bps IS NULL,'FIXED','PERCENTAGE')) AS fee_mode,
+               COALESCE(r.fee_value,c.fee_bps,c.fee_cents) AS fee_value,
+               COALESCE(r.food_mode,IF(c.food_fixed_cents IS NULL,'PERCENTAGE','FIXED')) AS food_mode,
+               COALESCE(r.food_value,c.food_fixed_cents,c.food_rate*100) AS food_value,
+               COALESCE(r.delivery_mode,IF(c.delivery_fixed_cents IS NULL,'PERCENTAGE','FIXED')) AS delivery_mode,
+               COALESCE(r.delivery_value,c.delivery_fixed_cents,c.delivery_rate*100) AS delivery_value
+        FROM merchant m CROSS JOIN (SELECT * FROM operations_config ORDER BY id DESC LIMIT 1) c
+        LEFT JOIN merchant_pricing_rule r ON r.merchant_id=m.id AND r.enabled=TRUE
+        WHERE m.id IN
+        <foreach collection="merchants" item="merchantId" open="(" separator="," close=")">
+            #{merchantId}
+        </foreach>
+    </select>
+
+    <select id="findAppliedByOrderId" resultType="java.util.LinkedHashMap">
+        SELECT COALESCE(r.source,'LEGACY') AS source,COALESCE(r.version,c.id,fallback.id) AS version,
+               COALESCE(c.id,fallback.id) AS default_version,
+               d.merchant_settlement_wait_minutes,d.rider_settlement_wait_minutes,
+               COALESCE(r.fee_mode,'FIXED') AS fee_mode,
+               COALESCE(r.fee_value,c.fee_cents,o.delivery_cents) AS fee_value,
+               COALESCE(r.food_mode,'PERCENTAGE') AS food_mode,
+               COALESCE(r.food_value,d.food_rate_snapshot*100,c.food_rate*100,fallback.food_rate*100) AS food_value,
+               COALESCE(r.delivery_mode,'PERCENTAGE') AS delivery_mode,
+               COALESCE(r.delivery_value,c.delivery_rate*100,fallback.delivery_rate*100) AS delivery_value
+        FROM business_order o JOIN user_order_detail d ON d.order_id=o.id
+        LEFT JOIN order_pricing_rule r ON r.order_id=o.id
+        LEFT JOIN operations_config c ON c.id=d.operations_rule_id
+        JOIN (SELECT * FROM operations_config WHERE NOT pricing_versioned ORDER BY id DESC LIMIT 1) fallback
+        WHERE o.id=#{orderId}
+    </select>
+
+    <insert id="insertSettlementSnapshot">
+        INSERT INTO order_settlement_snapshot(order_id,event_type,account_id,rule_source,rule_version,rules,
+            food_base_cents,delivery_base_cents,original_delivery_cents,food_refunded_cents,delivery_refunded_cents,
+            food_commission_cents,delivery_commission_cents,rider_calculation_commission_cents,rider_due_cents,amount_cents,settled_at,
+            settlement_wait_minutes,eligible_at)
+        VALUES(#{orderId},#{eventType},#{accountId},#{ruleSource},#{ruleVersion},
+            JSON_OBJECT('fee',JSON_OBJECT('mode',#{feeMode},'value',#{feeValue}),
+                'food',JSON_OBJECT('mode',#{foodMode},'value',#{foodValue}),
+                'delivery',JSON_OBJECT('mode',#{deliveryMode},'value',#{deliveryValue})),
+            #{foodBaseCents},#{deliveryBaseCents},#{originalDeliveryCents},#{foodRefundedCents},#{deliveryRefundedCents},
+            #{foodCommissionCents},#{deliveryCommissionCents},#{riderCalculationCommissionCents},#{riderDueCents},
+            #{amountCents},#{settledAt},#{settlementWaitMinutes},#{eligibleAt})
+    </insert>
+</mapper>

@@ -1,17 +1,16 @@
 package com.campusfood.user.service;
 
+import com.campusfood.user.dao.MerchantMapper;
 import com.campusfood.user.dto.WechatCredentials;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.Map;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -23,7 +22,7 @@ public class StoreOrderingCode {
     private static final Logger LOG = LoggerFactory.getLogger(StoreOrderingCode.class);
     private static final String API = "https://api.weixin.qq.com";
 
-    private final JdbcTemplate db;
+    private final MerchantMapper merchants;
     private final WechatConfigurationService configuration;
     private final ObjectMapper json;
     private final RestClient http;
@@ -32,12 +31,12 @@ public class StoreOrderingCode {
     private record Token(WechatCredentials owner, String value, long expiresAt) {}
 
     @Autowired
-    public StoreOrderingCode(JdbcTemplate db, WechatConfigurationService configuration, ObjectMapper json) {
-        this(db, configuration, json, client());
+    public StoreOrderingCode(MerchantMapper merchants, WechatConfigurationService configuration, ObjectMapper json) {
+        this(merchants, configuration, json, client());
     }
 
-    public StoreOrderingCode(JdbcTemplate db, WechatConfigurationService configuration, ObjectMapper json, RestClient http) {
-        this.db = db;
+    public StoreOrderingCode(MerchantMapper merchants, WechatConfigurationService configuration, ObjectMapper json, RestClient http) {
+        this.merchants = merchants;
         this.configuration = configuration;
         this.json = json;
         this.http = http;
@@ -52,8 +51,7 @@ public class StoreOrderingCode {
 
     public Map<String, String> image(String merchant) {
         // 商户编号即场景参数，历史短编号和当前 32 位编号都可用于同一个小程序页面。
-        if (!merchant.matches("[A-Za-z0-9_-]{1,32}") || db.queryForList(
-                "SELECT id FROM merchant WHERE id=? AND audit_status='APPROVED'", String.class, merchant).isEmpty()) {
+        if (!merchant.matches("[A-Za-z0-9_-]{1,32}") || !merchants.existsApproved(merchant)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "店铺不存在或尚未通过审核");
         }
         var credentials = configuration.credentials();

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campusfood.user.dao.DemoCatalogDao">
+    <select id="countMerchantTable" resultType="java.lang.Integer">
+        SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='merchant'
+    </select>
+
+    <insert id="insertDemoMerchant">
+        INSERT IGNORE INTO merchant(id,name,contact,phone,address,audit_status,business_status,order_count,joined_at,audit_reason)
+        VALUES(#{id},#{name},#{contact},#{phone},#{address},#{auditStatus},#{businessStatus},#{orderCount},#{joinedAt},NULL)
+    </insert>
+
+    <insert id="insertDemoProduct">
+        INSERT IGNORE INTO merchant_product(id,merchant_id,name,description,category,price_cents,stock,reserved,sold_count,artwork,color,available,display_order)
+        VALUES(#{id},#{merchantId},#{name},#{description},#{category},#{priceCents},#{stock},0,0,#{artwork},#{color},TRUE,#{displayOrder})
+    </insert>
+</mapper>

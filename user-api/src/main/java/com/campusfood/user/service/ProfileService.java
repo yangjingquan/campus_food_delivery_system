@@ -1,14 +1,15 @@
 package com.campusfood.user.service;
 
+import com.campusfood.user.dao.UserProfileMapper;
 import com.campusfood.user.dto.Avatar;
 import com.campusfood.user.dto.Profile;
+import com.campusfood.user.entity.UserProfile;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.Locale;
 import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -18,18 +19,15 @@ import org.springframework.web.server.ResponseStatusException;
 public class ProfileService {
     private static final int MAX_AVATAR_BYTES = 512 * 1024;
     private static final int MAX_AVATAR_DIMENSION = 2048;
-    private final JdbcTemplate db;
+    private final UserProfileMapper userProfiles;
 
-    public ProfileService(JdbcTemplate db) {
-        this.db = db;
+    public ProfileService(UserProfileMapper userProfiles) {
+        this.userProfiles = userProfiles;
     }
 
     public Profile get(long userId) {
-        return db.queryForObject("""
-            SELECT id, display_name, avatar_media_type IS NOT NULL AS has_avatar
-            FROM user_profile WHERE id=?
-            """, (rs, row) -> new Profile(rs.getLong("id"), rs.getString("display_name"),
-                rs.getBoolean("has_avatar")), userId);
+        UserProfile profile = userProfiles.findProfileById(userId);
+        return new Profile(profile.getId(), profile.getDisplayName(), profile.getAvatarMediaType() != null);
     }
 
     @Transactional
@@ -40,24 +38,20 @@ public class ProfileService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请输入 1–32 个字符的昵称");
         }
         if (file == null) {
-            db.update("UPDATE user_profile SET display_name=? WHERE id=?", name, userId);
+            userProfiles.updateDisplayName(userId, name);
         } else {
             Avatar avatar = readAvatar(file);
-            db.update("UPDATE user_profile SET display_name=COALESCE(?, display_name), avatar_data=?, avatar_media_type=? WHERE id=?",
-                name, avatar.data(), avatar.mediaType(), userId);
+            userProfiles.updateAvatar(userId, name, avatar.data(), avatar.mediaType());
         }
         return get(userId);
     }
 
     public Avatar avatar(long userId) {
-        Avatar avatar = db.query("""
-            SELECT avatar_data, avatar_media_type FROM user_profile
-            WHERE id=? AND avatar_media_type IS NOT NULL
-            """, rs -> rs.next() ? new Avatar(rs.getBytes(1), rs.getString(2)) : null, userId);
-        if (avatar == null) {
+        UserProfile row = userProfiles.findAvatarById(userId);
+        if (row == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "尚未设置头像");
         }
-        return avatar;
+        return new Avatar(row.getAvatarData(), row.getAvatarMediaType());
     }
 
     private static Avatar readAvatar(MultipartFile file) {
