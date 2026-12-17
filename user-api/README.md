@@ -26,6 +26,16 @@ Production reads the merchant ID, merchant certificate serial and private key, W
 
 The mini program uses `POST /payments/{id}/prepare` to open WeChat checkout and `POST /payments/{id}/sync` to verify the result. Refunds are submitted asynchronously and reconciled by querying the same refund number. The local profile uses simulated payments and refunds.
 
+## Package Structure
+
+- `controller`: HTTP routing, Bearer token / `X-Internal-Key` header extraction, request binding, and global exception handling (`ApiExceptionHandler`).
+- `service`: business rules, transaction boundaries, scheduled settlement/refund/transfer tasks, and WeChat client integrations.
+- `dao`: MyBatis-Plus `BaseMapper` interfaces for single-table CRUD, Lambda conditions, and atomic balance/counter updates (`FOR UPDATE` row locks only use fixed server-side SQL fragments), plus domain DAO interfaces for complex SQL.
+- `src/main/resources/mapper`: parameterized XML SQL for multi-table joins, `UNION`, CTE pagination, `INSERT IGNORE`, `ON DUPLICATE KEY UPDATE`, `JSON_OBJECT`, `GREATEST`/`COALESCE`, and whitelisted transfer channel tables.
+- `entity`: MyBatis-Plus entity mappings used by `BaseMapper` and Lambda wrappers. Mappers run with statement-level local cache and preserve null columns (`call-setters-on-nulls: true`) for compatibility with existing response shapes.
+- `dto`: typed request/response records (`Principal`, `Profile`, `Avatar`, `NicknameRequest`, `Banner`, `Photo`, `DeliveryPhoto`, `RefundPhoto`, `AddressCoordinates`, `WechatCredentials`, `PaymentCredentials`, `TransferConfiguration`); dynamic payloads continue to use `Map` for backwards compatibility.
+- Root package `com.campusfood.user` keeps only `UserApiApplication`; Flyway migrations remain under `src/main/resources/db/migration`.
+
 ## Checks
 
 ```bash
