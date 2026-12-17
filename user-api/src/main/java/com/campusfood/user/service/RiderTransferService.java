@@ -2,8 +2,9 @@ package com.campusfood.user.service;
 
 import com.campusfood.domain.BusinessStates.WithdrawalReason;
 import com.campusfood.domain.WithdrawalLimits;
+import com.campusfood.user.dao.TransferDao;
+import com.campusfood.user.dao.WithdrawalTransferMapper;
 import com.campusfood.user.dto.PaymentCredentials;
-
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -18,7 +19,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
@@ -44,29 +44,17 @@ public class RiderTransferService {
     private static final String BILL_NOT_FOUND = "微信查无原转账单，资金仍冻结，需核对首次提交结果";
     private static final String SUBMIT_ERROR_PREFIX = "微信转账提交异常：";
     private static final long REAL_NAME_THRESHOLD = 200_000;
+
     private enum Party {
-        RIDER("骑手", "rider_transfer_channel", "rider_identity i ON i.rider_id=w.account_id",
-            "i.openid", "r.name"),
-        MERCHANT("商户", "merchant_transfer_channel",
-            """
-            merchant_identity i ON i.merchant_id=w.account_id
-                AND i.app_id=COALESCE(w.recipient_app_id,c.app_id)
-                AND i.open_id=COALESCE(w.recipient_open_id,c.recipient_open_id)
-                AND (w.applicant_identity_id IS NULL OR i.id=w.applicant_identity_id)
-            """, "i.open_id", "NULL");
+        RIDER("骑手", "rider_transfer_channel"),
+        MERCHANT("商户", "merchant_transfer_channel");
 
         final String label;
         final String channel;
-        final String identity;
-        final String openId;
-        final String name;
 
-        Party(String label, String channel, String identity, String openId, String name) {
+        Party(String label, String channel) {
             this.label = label;
             this.channel = channel;
-            this.identity = identity;
-            this.openId = openId;
-            this.name = name;
         }
     }
 
@@ -76,7 +64,8 @@ public class RiderTransferService {
         }
     }
 
-    private final JdbcTemplate db;
+    private final TransferDao transferDao;
+    private final WithdrawalTransferMapper withdrawalTransferMapper;
     private final WechatConfigurationService config;
     private final WechatPayClient wechat;
     private final RestClient admin;
@@ -84,14 +73,16 @@ public class RiderTransferService {
     private final Settings rider;
     private final Settings merchant;
 
-    public RiderTransferService(JdbcTemplate db, WechatConfigurationService config, WechatPayClient wechat,
+    public RiderTransferService(TransferDao transferDao, WithdrawalTransferMapper withdrawalTransferMapper,
+                         WechatConfigurationService config, WechatPayClient wechat,
                          ObjectMapper json, @Value("${app.rider-transfer.scene:}") String scene,
                          @Value("${app.rider-transfer.reports:[]}") String reports,
                          @Value("${app.rider-transfer.admin-url:http://localhost:8080}") String adminUrl,
                          @Value("${app.rider-transfer.admin-key:}") String adminKey,
                          @Value("${app.merchant-transfer.scene:}") String merchantScene,
                          @Value("${app.merchant-transfer.reports:[]}") String merchantReports) {
-        this.db = db;
+        this.transferDao = transferDao;
+        this.withdrawalTransferMapper = withdrawalTransferMapper;
         this.config = config;
         this.wechat = wechat;
         this.json = json;
@@ -122,65 +113,21 @@ public class RiderTransferService {
             String reason = settings.ready()
                 ? MATERIAL_REQUIRED.replace("骑手", party.label)
                 : SCENE_REQUIRED + "（" + party.label + "）";
-            db.update("""
-                UPDATE withdrawal_request SET reason=?,reason_code=NULL
-                WHERE applicant_type=? AND status='PENDING_PAYOUT' AND NOT (reason <=> ?)
-                """, reason, party.name(), reason);
-            if (db.queryForList("SELECT 1 FROM " + party.channel + " LIMIT 1", Integer.class).isEmpty()) return;
+            transferDao.updatePendingReasonForParty(reason, party.name());
+            if (transferDao.hasAnyChannelRow(party.channel).isEmpty()) return;
         } else {
             String reason = IDENTITY_REQUIRED.replace("骑手", party.label);
-            db.update("""
-                UPDATE withdrawal_request w
-                LEFT JOIN %s c ON c.withdrawal_id=w.id
-                LEFT JOIN %s
-                SET w.reason=?,w.reason_code=NULL
-                WHERE w.applicant_type=? AND w.status='PENDING_PAYOUT'
-                    AND (i.id IS NULL OR %s='' OR i.app_id<>?) AND NOT (w.reason <=> ?)
-                """.formatted(party.channel, party.identity, party.openId), reason, party.name(), current.appId(), reason);
+            transferDao.updateMissingIdentityReason(forMerchant, party.channel, reason, party.name(), current.appId());
             if (forMerchant) {
-                db.update("""
-                    UPDATE withdrawal_request SET reason=?,reason_code=NULL
-                    WHERE applicant_type='MERCHANT' AND status='PENDING_PAYOUT' AND amount_cents>=?
-                        AND NOT (reason <=> ?)
-                    """, MERCHANT_NAME_REQUIRED, REAL_NAME_THRESHOLD, MERCHANT_NAME_REQUIRED);
+                transferDao.updateMerchantRealNameReason(MERCHANT_NAME_REQUIRED, REAL_NAME_THRESHOLD);
             }
         }
-        String newOrderScope = forMerchant
-            ? "(w.status='PENDING_PAYOUT' AND c.withdrawal_id IS NULL AND t.id IS NULL) OR "
-                + "(w.status IN ('PENDING_PAYOUT','TRANSFERRING') AND c.channel_state='PREPARING')"
-            : "w.status IN ('PENDING_PAYOUT','TRANSFERRING') AND c.withdrawal_id IS NULL"
-                + " AND w.amount_cents>=" + WithdrawalLimits.MINIMUM_CENTS;
-        String trackedScope = forMerchant ? """
-            AND c.channel_state<>'PREPARING' AND (w.recipient_open_id IS NULL
-                OR (w.recipient_app_id=c.app_id AND w.recipient_open_id=c.recipient_open_id))
-            """ : "";
-        String recipientApp = forMerchant ? "COALESCE(w.recipient_app_id,c.app_id)" : "COALESCE(c.app_id,i.app_id)";
-        String recipientOpenId = forMerchant ? "COALESCE(w.recipient_open_id,c.recipient_open_id)"
-            : "COALESCE(c.recipient_open_id,i.openid)";
         // 历史单据仅从已记录的渠道收款人恢复，商户绑定关系只用于核验当前身份。
-        var orders = db.queryForList("""
-            SELECT w.id,w.amount_cents,w.created_at,w.request_key,w.reason,w.reason_code,%s AS name,%s AS app_id,
-                   %s AS openid,%s AS current_openid,c.config_version,
-                   c.channel_state,c.merchant_no,c.request_payload,COALESCE(t.retry_requested,0) AS retry_requested,
-                   t.created_at>CURRENT_TIMESTAMP-INTERVAL 30 DAY AS retry_recent
-            FROM withdrawal_request w
-            LEFT JOIN %s c ON c.withdrawal_id=w.id
-            LEFT JOIN %s
-            %s
-            LEFT JOIN withdrawal_transfer t ON t.withdrawal_id=w.id
-            WHERE w.applicant_type=? AND (
-                (w.status IN ('TRANSFERRING','AWAITING_CONFIRMATION') AND c.withdrawal_id IS NOT NULL %s)
-                OR ((%s) AND i.app_id=? AND %s<>'' %s))
-            AND (c.checked_at IS NULL OR c.checked_at<=?)
-            ORDER BY CASE WHEN t.retry_requested THEN 0 ELSE 1 END,
-                CASE WHEN w.reason_code IN ('SUBMISSION_BLOCKED','INVALID_APPLICATION_TIME') AND c.checked_at IS NULL THEN 1 ELSE 0 END,
-                COALESCE(c.checked_at,0),w.created_at,w.id LIMIT 20
-            """.formatted(party.name, recipientApp, recipientOpenId, party.openId,
-                party.channel, party.identity, forMerchant ? "" : "LEFT JOIN rider r ON r.id=i.id", trackedScope,
-                newOrderScope, party.openId, forMerchant ? "AND w.amount_cents<" + REAL_NAME_THRESHOLD
-                    + " AND (c.withdrawal_id IS NULL OR (c.app_id=i.app_id AND c.recipient_open_id=i.open_id))"
-                    + " AND EXISTS (SELECT 1 FROM merchant m WHERE m.id=w.account_id AND m.deleted_at IS NULL AND m.audit_status='APPROVED')" : ""),
-            party.name(), current == null ? null : current.appId(), System.currentTimeMillis() - 25_000);
+        var orders = transferDao.findCandidateTransferOrders(
+                forMerchant, party.channel, party.name(),
+                current == null ? null : current.appId(),
+                System.currentTimeMillis() - 25_000,
+                WithdrawalLimits.MINIMUM_CENTS, REAL_NAME_THRESHOLD);
         for (var order : orders) {
             String id = order.get("id").toString();
             boolean retry = truthy(order.get("retry_requested"));
@@ -201,12 +148,7 @@ public class RiderTransferService {
                 pendingReason(id, WithdrawalReason.INVALID_APPLICATION_TIME, APPLICATION_TIME_INVALID);
             } catch (RuntimeException exception) {
                 // 超时或签名未通过时只查询原单。继续冻结，避免二次付款或误解冻。
-                int tracked = db.update("""
-                    UPDATE %s SET checked_at=?,
-                        channel_state=IF(channel_state IN ('SUBMITTING','WAIT_USER_CONFIRM'),'UNKNOWN',channel_state)
-                    WHERE withdrawal_id=?
-                    """.formatted(party.channel),
-                    System.currentTimeMillis(), id);
+                int tracked = transferDao.markChannelCheckedUnknown(party.channel, System.currentTimeMillis(), id);
                 if (exception instanceof WechatPayClient.TransferResponseException response
                         && !retry && (order.get("config_version") == null || "PREPARING".equals(order.get("channel_state")))) {
                     recordSubmissionError(id, response);
@@ -225,14 +167,7 @@ public class RiderTransferService {
     }
 
     private void returnPendingBelowMinimum() {
-        var ids = db.queryForList("""
-            SELECT w.id FROM withdrawal_request w
-            LEFT JOIN rider_transfer_channel c ON c.withdrawal_id=w.id
-            LEFT JOIN withdrawal_transfer t ON t.withdrawal_id=w.id
-            WHERE w.applicant_type='RIDER' AND w.status='PENDING_PAYOUT'
-                AND w.amount_cents>0 AND w.amount_cents<? AND c.withdrawal_id IS NULL AND t.id IS NULL
-            ORDER BY w.created_at,w.id LIMIT 20
-            """, String.class, WithdrawalLimits.MINIMUM_CENTS);
+        var ids = transferDao.findPendingBelowMinimumRiderWithdrawals(WithdrawalLimits.MINIMUM_CENTS);
         for (String id : ids) {
             try {
                 returnBelowMinimum(id, Map.of());
@@ -248,36 +183,25 @@ public class RiderTransferService {
         String openId = order.get("openid").toString();
         var credentials = config.transferPayment(version, forMerchant, appId);
         String requestKey = Objects.toString(order.get("request_key"), "");
-        if (requestKey.startsWith("payout-retry-") && !Boolean.TRUE.equals(db.queryForObject("""
-            SELECT EXISTS(SELECT 1 FROM %s WHERE withdrawal_id=? AND channel_state IN ('FAIL','CANCELLED')
-                AND app_id=? AND merchant_no=? AND COALESCE(recipient_open_id,?)=?)
-            """.formatted(party.channel), Boolean.class, requestKey.substring("payout-retry-".length()),
-                appId, credentials.merchant(), openId, openId))) {
+        if (requestKey.startsWith("payout-retry-") && !Boolean.TRUE.equals(
+                transferDao.existsRetryableTerminalChannel(party.channel,
+                        requestKey.substring("payout-retry-".length()), appId, credentials.merchant(), openId))) {
             pendingReason(id, "原转账的终态或收款身份需核对");
             return;
         }
         String bill = billNumber(id);
         var payload = payload(party, settings, order, bill, credentials);
         String snapshot = json.writeValueAsString(payload);
-        if (forMerchant && order.get("config_version") == null && db.update("""
-            INSERT IGNORE INTO merchant_transfer_channel(withdrawal_id,config_version,app_id,merchant_no,
-                recipient_open_id,channel_state,checked_at)
-            VALUES(?,?,?,?,?,'PREPARING',?)
-            """, id, version, appId, credentials.merchant(), openId, System.currentTimeMillis()) != 1) {
+        if (forMerchant && order.get("config_version") == null && transferDao.insertMerchantPreparingChannel(
+                id, version, appId, credentials.merchant(), openId, System.currentTimeMillis()) != 1) {
             return;
         }
         admin.post().uri("/internal/v1/withdrawals/{id}/transfer/prepare", id).retrieve().toBodilessEntity();
         // 持久化唯一渠道记录后提交一次。进入 SUBMITTING 后只查原单。
         int claimed = forMerchant
-            ? db.update("""
-                UPDATE merchant_transfer_channel SET channel_state='SUBMITTING',checked_at=?,request_payload=?
-                WHERE withdrawal_id=? AND channel_state='PREPARING'
-                """, System.currentTimeMillis(), snapshot, id)
-            : db.update("""
-                INSERT IGNORE INTO rider_transfer_channel(withdrawal_id,config_version,app_id,merchant_no,checked_at,
-                    recipient_open_id,request_payload)
-                VALUES(?,?,?,?,?,?,?)
-                """, id, version, appId, credentials.merchant(), System.currentTimeMillis(), openId, snapshot);
+            ? transferDao.claimMerchantSubmittingChannel(System.currentTimeMillis(), snapshot, id)
+            : transferDao.insertRiderSubmittingChannel(id, version, appId, credentials.merchant(),
+                    System.currentTimeMillis(), openId, snapshot);
         if (claimed == 1) {
             apply(party, id, bill, wechat.transfer(credentials, payload));
         }
@@ -330,38 +254,23 @@ public class RiderTransferService {
             processingReason(id, "原转账请求快照与提现申请不匹配", false);
             return;
         }
-        int claimed = db.update("""
-            UPDATE %s c JOIN withdrawal_transfer t ON t.withdrawal_id=c.withdrawal_id
-            JOIN withdrawal_request w ON w.id=c.withdrawal_id JOIN finance_account a ON a.id=w.account_id
-            SET t.retry_requested=FALSE,c.channel_state='SUBMITTING',c.checked_at=?,c.request_payload=?,
-                c.recipient_open_id=COALESCE(c.recipient_open_id,?),w.reason='已发起原单重试，等待微信结果',w.reason_code=NULL
-            WHERE w.id=? AND w.status IN ('TRANSFERRING','AWAITING_CONFIRMATION') AND w.reason_code='WECHAT_FUNDS_INSUFFICIENT'
-                AND c.channel_state='UNKNOWN' AND c.package_info IS NULL AND t.retry_requested
-                AND t.status IN ('PROCESSING','UNKNOWN') AND t.channel_reference IS NULL
-                AND a.frozen_cents>=w.amount_cents
-                AND (SELECT SUM(j.frozen_delta) FROM account_journal j
-                     WHERE j.reference_id=w.id AND j.account_id=w.account_id)=w.amount_cents
-            """.formatted(party.channel), System.currentTimeMillis(), json.writeValueAsString(payload),
-            order.get("openid"), id);
+        int claimed = transferDao.claimOriginalRetry(party.channel, System.currentTimeMillis(),
+                json.writeValueAsString(payload), order.get("openid"), id);
         if (claimed == 0) {
-            db.update("""
-                UPDATE withdrawal_transfer t JOIN withdrawal_request w ON w.id=t.withdrawal_id
-                SET t.retry_requested=FALSE,w.reason='重试条件已变化，请核对原单及冻结流水',w.reason_code=NULL
-                WHERE w.id=? AND w.reason_code='WECHAT_FUNDS_INSUFFICIENT' AND t.retry_requested
-                """, id);
+            transferDao.markRetryConditionChanged(id);
             return;
         }
         try {
             apply(party, id, bill, wechat.transfer(credentials, payload));
         } catch (WechatPayClient.TransferResponseException response) {
-            db.update("UPDATE " + party.channel + " SET channel_state='UNKNOWN' WHERE withdrawal_id=? AND channel_state='SUBMITTING'", id);
+            transferDao.markSubmittingAsUnknown(party.channel, id);
             recordSubmissionError(id, response);
             log.warn("WeChat original transfer retry for {} returned {}", id, response.getMessage());
         }
     }
 
     private void clearRetry(String id) {
-        db.update("UPDATE withdrawal_transfer SET retry_requested=FALSE WHERE withdrawal_id=? AND retry_requested", id);
+        withdrawalTransferMapper.clearRetry(id);
     }
 
     private static boolean truthy(Object value) {
@@ -386,10 +295,7 @@ public class RiderTransferService {
 
     private int pendingReason(String id, WithdrawalReason code, String reason) {
         String reasonCode = code == null ? null : code.name();
-        return db.update("""
-            UPDATE withdrawal_request SET reason=?,reason_code=?
-            WHERE id=? AND status='PENDING_PAYOUT' AND (NOT (reason <=> ?) OR NOT (reason_code <=> ?))
-            """, reason, reasonCode, id, reason, reasonCode);
+        return transferDao.updatePendingReason(reason, reasonCode, id);
     }
 
     private void query(Party party, Map<String, Object> order, String id) {
@@ -407,8 +313,7 @@ public class RiderTransferService {
                 returnBelowMinimum(id, Map.of("appId", credentials.appId(), "merchantNo", credentials.merchant()));
                 return;
             }
-            db.update("UPDATE " + party.channel + " SET checked_at=?,channel_state='UNKNOWN' WHERE withdrawal_id=?",
-                System.currentTimeMillis(), id);
+            transferDao.markChannelNotFoundUnknown(party.channel, System.currentTimeMillis(), id);
             processingReason(id, BILL_NOT_FOUND, true);
             return;
         }
@@ -440,8 +345,7 @@ public class RiderTransferService {
 
     private void apply(Party party, String id, String bill, JsonNode result) {
         if (!bill.equals(result.path("out_bill_no").asText())) {
-            db.update("UPDATE " + party.channel + " SET checked_at=?,channel_state='UNKNOWN',package_info=NULL WHERE withdrawal_id=?",
-                System.currentTimeMillis(), id);
+            transferDao.markChannelBillMismatchUnknown(party.channel, System.currentTimeMillis(), id);
             processingReason(id, OUTCOME_UNKNOWN, true);
             return;
         }
@@ -454,12 +358,7 @@ public class RiderTransferService {
         if (packet.length() > 2048) {
             throw WechatConfigurationService.paymentUnavailable();
         }
-        db.update("""
-            UPDATE %s SET channel_state=?,checked_at=?,
-                package_info=CASE WHEN ? IN ('SUCCESS','FAIL','CANCELLED') THEN NULL
-                    WHEN ?='' THEN package_info ELSE ? END
-            WHERE withdrawal_id=?
-            """.formatted(party.channel), state, System.currentTimeMillis(), state, packet, packet, id);
+        transferDao.updateChannelStateAndPackage(party.channel, state, System.currentTimeMillis(), packet, id);
         if (List.of("SUCCESS", "FAIL", "CANCELLED").contains(state)) {
             String reference = result.path("transfer_bill_no").asText();
             if (reference.isBlank() || reference.length() > 128) {
@@ -494,12 +393,7 @@ public class RiderTransferService {
 
     private void processingReason(String id, WithdrawalReason code, String reason, boolean preserveSubmitError) {
         String reasonCode = code == null ? null : code.name();
-        db.update("""
-            UPDATE withdrawal_request SET reason=?,reason_code=?
-            WHERE id=? AND status IN ('TRANSFERRING','AWAITING_CONFIRMATION')
-                AND (NOT (reason <=> ?) OR NOT (reason_code <=> ?))
-                AND (?=FALSE OR reason_code IS NULL OR reason_code NOT IN ('WECHAT_FUNDS_INSUFFICIENT','WECHAT_SUBMISSION_ERROR'))
-            """, reason, reasonCode, id, reason, reasonCode, preserveSubmitError);
+        transferDao.updateProcessingReason(reason, reasonCode, id, preserveSubmitError);
     }
 
     private static String billNumber(String id) {
