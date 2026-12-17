@@ -1,4 +1,4 @@
-package com.campusfood.user;
+package com.campusfood.user.service;
 
 import com.campusfood.domain.BusinessStates.Fulfillment;
 import com.campusfood.domain.BusinessStates.Intervention;
@@ -16,12 +16,12 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 @Service
-class DeliveryBatches {
+public class DeliveryBatches {
     private static final ZoneId CAMPUS_ZONE = ZoneId.of("Asia/Shanghai");
     private static final String WAITING = Fulfillment.AWAITING_RIDER.name();
     private final JdbcTemplate db;
 
-    DeliveryBatches(JdbcTemplate db) {
+    public DeliveryBatches(JdbcTemplate db) {
         this.db = db;
     }
 
@@ -40,7 +40,7 @@ class DeliveryBatches {
             """, now, secondDeparture(now, rule), rule.get("id"), orderId);
     }
 
-    static long secondDeparture(long arrival, Map<String, Object> rule) {
+    public static long secondDeparture(long arrival, Map<String, Object> rule) {
         LocalDate day = Instant.ofEpochMilli(arrival).atZone(CAMPUS_ZONE).toLocalDate();
         LocalTime serviceStart = LocalTime.parse(rule.get("service_start").toString());
         LocalTime serviceEnd = LocalTime.parse(rule.get("service_end").toString());

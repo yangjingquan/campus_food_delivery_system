@@ -1,4 +1,4 @@
-package com.campusfood.user;
+package com.campusfood.user.dto;
 
 import java.math.BigDecimal;
 import java.util.Map;
@@ -6,8 +6,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 /** 保存地址与新建订单共用校验，拒绝缺失、非数值或越界坐标。 */
-record AddressCoordinates(BigDecimal latitude, BigDecimal longitude) {
-    static AddressCoordinates require(Map<String, Object> body) {
+public record AddressCoordinates(BigDecimal latitude, BigDecimal longitude) {
+    public static AddressCoordinates require(Map<String, Object> body) {
         try {
             var latitude = new BigDecimal(String.valueOf(body.get("latitude")));
             var longitude = new BigDecimal(String.valueOf(body.get("longitude")));

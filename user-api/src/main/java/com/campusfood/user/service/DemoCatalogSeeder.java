@@ -1,4 +1,4 @@
-package com.campusfood.user;
+package com.campusfood.user.service;
 
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;

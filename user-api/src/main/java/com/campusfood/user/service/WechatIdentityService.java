@@ -1,4 +1,4 @@
-package com.campusfood.user;
+package com.campusfood.user.service;
 
 import java.net.URI;
 import java.net.URLEncoder;
@@ -31,7 +31,7 @@ public class WechatIdentityService {
         this(configuration, json, RestClient.create());
     }
 
-    WechatIdentityService(WechatConfigurationService configuration, ObjectMapper json, RestClient http) {
+    public WechatIdentityService(WechatConfigurationService configuration, ObjectMapper json, RestClient http) {
         this.configuration = configuration;
         this.json = json;
         this.http = http;

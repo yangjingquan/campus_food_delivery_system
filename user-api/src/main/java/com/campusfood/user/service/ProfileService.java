@@ -1,5 +1,7 @@
-package com.campusfood.user;
+package com.campusfood.user.service;
 
+import com.campusfood.user.dto.Avatar;
+import com.campusfood.user.dto.Profile;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.Locale;
@@ -17,9 +19,6 @@ public class ProfileService {
     private static final int MAX_AVATAR_BYTES = 512 * 1024;
     private static final int MAX_AVATAR_DIMENSION = 2048;
     private final JdbcTemplate db;
-
-    public record Profile(long id, String displayName, boolean hasAvatar) {}
-    public record Avatar(byte[] data, String mediaType) {}
 
     public ProfileService(JdbcTemplate db) {
         this.db = db;

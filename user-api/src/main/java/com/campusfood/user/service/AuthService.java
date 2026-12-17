@@ -1,6 +1,6 @@
-package com.campusfood.user;
+package com.campusfood.user.service;
 
-import jakarta.servlet.http.HttpServletRequest;
+import com.campusfood.user.dto.Principal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
@@ -19,7 +19,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class AuthService {
-    public record Principal(long userId, String displayName) {}
     private final JdbcTemplate db;
     private final WechatIdentityService wechat;
     private final ProfileService profiles;
@@ -53,14 +52,6 @@ public class AuthService {
         return Map.of("token", token, "expiresAt", expires.toEpochMilli(), "user", profiles.get(userId));
     }
 
-    public Principal require(HttpServletRequest request) {
-        String header = request.getHeader("Authorization");
-        if (header == null || !header.startsWith("Bearer ") || header.length() <= 7) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "请先登录");
-        }
-        return principal(header.substring(7));
-    }
-
     public Principal principal(String token) {
         if (token == null || token.length() < 20 || token.length() > 256) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "登录已失效，请重新登录");
@@ -71,10 +62,9 @@ public class AuthService {
     }
 
     @Transactional
-    public void logout(HttpServletRequest request) {
-        String header = request.getHeader("Authorization");
-        Principal user = require(request);
-        db.update("UPDATE user_session SET revoked=TRUE WHERE token_hash=? AND user_id=?", hash(header.substring(7)), user.userId());
+    public void logout(String token) {
+        Principal user = principal(token);
+        db.update("UPDATE user_session SET revoked=TRUE WHERE token_hash=? AND user_id=?", hash(token), user.userId());
     }
 
     private static String hash(String token) {

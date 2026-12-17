@@ -1,5 +1,6 @@
-package com.campusfood.user;
+package com.campusfood.user.service;
 
+import com.campusfood.user.dto.AddressCoordinates;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;

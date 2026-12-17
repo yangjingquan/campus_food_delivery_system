@@ -1,4 +1,4 @@
-package com.campusfood.user;
+package com.campusfood.user.service;
 
 
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -8,7 +8,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
-class MerchantSettlement {
+public class MerchantSettlement {
     private static final String ELIGIBLE_AT = """
         (CASE WHEN o.fulfill_status='CLOSED' THEN o.last_refund_at ELSE o.completed_at END)
         + d.merchant_settlement_wait_minutes * 60000
@@ -36,13 +36,13 @@ class MerchantSettlement {
     private final JdbcTemplate db;
     private final TransactionTemplate transactions;
 
-    MerchantSettlement(JdbcTemplate db, PlatformTransactionManager manager) {
+    public MerchantSettlement(JdbcTemplate db, PlatformTransactionManager manager) {
         this.db = db;
         this.transactions = new TransactionTemplate(manager);
     }
 
     @Scheduled(fixedDelayString = "${app.merchant-settlement-scan-ms:60000}", initialDelay = 15000)
-    void scan() {
+    public void scan() {
         long scanAt = System.currentTimeMillis();
         var due = db.queryForList("SELECT o.id " + ELIGIBLE + " ORDER BY " + ELIGIBLE_AT + ",o.id LIMIT 50",
             String.class, scanAt);

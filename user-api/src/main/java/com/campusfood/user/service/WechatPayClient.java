@@ -1,6 +1,6 @@
-package com.campusfood.user;
+package com.campusfood.user.service;
 
-import com.campusfood.user.WechatConfigurationService.PaymentCredentials;
+import com.campusfood.user.dto.PaymentCredentials;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -27,12 +27,12 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
-class WechatPayClient {
+public class WechatPayClient {
     private static final String TRANSFER_PATH = "/v3/fund-app/mch-transfer/transfer-bills";
     private final ObjectMapper json;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
 
-    WechatPayClient(ObjectMapper json) {
+    public WechatPayClient(ObjectMapper json) {
         this.json = json;
     }
 

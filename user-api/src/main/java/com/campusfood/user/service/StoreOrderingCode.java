@@ -1,5 +1,6 @@
-package com.campusfood.user;
+package com.campusfood.user.service;
 
+import com.campusfood.user.dto.WechatCredentials;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.Map;
@@ -18,7 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
 @Service
-class StoreOrderingCode {
+public class StoreOrderingCode {
     private static final Logger LOG = LoggerFactory.getLogger(StoreOrderingCode.class);
     private static final String API = "https://api.weixin.qq.com";
 
@@ -28,14 +29,14 @@ class StoreOrderingCode {
     private final RestClient http;
     private Token cached;
 
-    private record Token(WechatConfigurationService.Credentials owner, String value, long expiresAt) {}
+    private record Token(WechatCredentials owner, String value, long expiresAt) {}
 
     @Autowired
-    StoreOrderingCode(JdbcTemplate db, WechatConfigurationService configuration, ObjectMapper json) {
+    public StoreOrderingCode(JdbcTemplate db, WechatConfigurationService configuration, ObjectMapper json) {
         this(db, configuration, json, client());
     }
 
-    StoreOrderingCode(JdbcTemplate db, WechatConfigurationService configuration, ObjectMapper json, RestClient http) {
+    public StoreOrderingCode(JdbcTemplate db, WechatConfigurationService configuration, ObjectMapper json, RestClient http) {
         this.db = db;
         this.configuration = configuration;
         this.json = json;
@@ -49,7 +50,7 @@ class StoreOrderingCode {
         return RestClient.builder().requestFactory(factory).build();
     }
 
-    Map<String, String> image(String merchant) {
+    public Map<String, String> image(String merchant) {
         // 商户编号即场景参数，历史短编号和当前 32 位编号都可用于同一个小程序页面。
         if (!merchant.matches("[A-Za-z0-9_-]{1,32}") || db.queryForList(
                 "SELECT id FROM merchant WHERE id=? AND audit_status='APPROVED'", String.class, merchant).isEmpty()) {
@@ -87,7 +88,7 @@ class StoreOrderingCode {
         throw unavailable();
     }
 
-    private synchronized String token(WechatConfigurationService.Credentials credentials, String rejected) {
+    private synchronized String token(WechatCredentials credentials, String rejected) {
         long now = System.currentTimeMillis();
         if (cached != null && cached.owner().equals(credentials) && cached.expiresAt() > now
                 && !cached.value().equals(rejected)) {

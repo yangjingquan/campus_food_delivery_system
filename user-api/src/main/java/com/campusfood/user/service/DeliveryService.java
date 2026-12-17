@@ -1,9 +1,9 @@
-package com.campusfood.user;
+package com.campusfood.user.service;
 
 import com.campusfood.domain.BusinessStates.Fulfillment;
 import com.campusfood.domain.BusinessStates.OrderActor;
+import com.campusfood.user.dto.DeliveryPhoto;
 
-import jakarta.servlet.http.HttpServletRequest;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -50,8 +50,6 @@ public class DeliveryService {
         location.put("expirySeconds", expirySeconds);
         return location;
     }
-
-    public record DeliveryPhoto(byte[] data, String mediaType) {}
 
     public DeliveryPhoto userDeliveryPhoto(long userId, String orderId) {
         var photo = db.query("""
@@ -316,8 +314,7 @@ public class DeliveryService {
         return Map.of("orderId", orderId, "capturedAt", captured, "accepted", true);
     }
 
-    public void requireInternal(HttpServletRequest request) {
-        String supplied = request.getHeader("X-Internal-Key");
+    public void requireInternalKey(String supplied) {
         if (internalApiKey == null || internalApiKey.isBlank()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "内部服务密钥尚未配置");
         if (supplied == null || !MessageDigest.isEqual(internalApiKey.getBytes(StandardCharsets.UTF_8), supplied.getBytes(StandardCharsets.UTF_8))) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "内部调用未授权");

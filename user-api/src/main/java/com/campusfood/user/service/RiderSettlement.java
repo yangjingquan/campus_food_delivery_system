@@ -1,4 +1,4 @@
-package com.campusfood.user;
+package com.campusfood.user.service;
 
 import java.util.Map;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -8,7 +8,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
-class RiderSettlement {
+public class RiderSettlement {
     private static final String ELIGIBLE_AT = """
         (CASE WHEN o.fulfill_status='CLOSED' THEN o.last_refund_at ELSE o.completed_at END)
         + d.rider_settlement_wait_minutes * 60000
@@ -26,13 +26,13 @@ class RiderSettlement {
     private final JdbcTemplate db;
     private final TransactionTemplate transactions;
 
-    RiderSettlement(JdbcTemplate db, PlatformTransactionManager manager) {
+    public RiderSettlement(JdbcTemplate db, PlatformTransactionManager manager) {
         this.db = db;
         this.transactions = new TransactionTemplate(manager);
     }
 
     @Scheduled(fixedDelayString = "${app.rider-settlement-scan-ms:60000}", initialDelay = 20000)
-    void scan() {
+    public void scan() {
         long scanAt = System.currentTimeMillis();
         var ids = db.queryForList("SELECT o.id " + ELIGIBLE + " ORDER BY " + ELIGIBLE_AT + ",o.id LIMIT 50",
             String.class, scanAt);

@@ -1,5 +1,8 @@
-package com.campusfood.user;
+package com.campusfood.user.service;
 
+import com.campusfood.user.dto.PaymentCredentials;
+import com.campusfood.user.dto.TransferConfiguration;
+import com.campusfood.user.dto.WechatCredentials;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -47,17 +50,13 @@ public class WechatConfigurationService {
         this.keyFile = keyFile;
     }
 
-    public record Credentials(String appId, String appSecret) {
-        @Override public String toString() { return "Credentials[appId=" + appId + ", appSecret=REDACTED]"; }
-    }
-
     public String currentAppId() {
         if (!"database".equals(source)) return fallbackAppId;
         List<Map<String, Object>> rows = db.queryForList(CURRENT_APP_ID);
         return rows.isEmpty() ? fallbackAppId : appId(rows.get(0));
     }
 
-    public Credentials credentials() {
+    public WechatCredentials credentials() {
         if (!"database".equals(source)) return checked(fallbackAppId, fallbackSecret);
         List<Map<String, Object>> rows = db.queryForList(CURRENT_CONFIG);
         if (rows.isEmpty()) throw unavailable();
@@ -65,12 +64,7 @@ public class WechatConfigurationService {
         return checked(appId(row), decrypt(row, "user_appsecret"));
     }
 
-    record PaymentCredentials(long version, String appId, String merchant, String serial, String publicKeyId,
-            String callback, String apiKey, String merchantKey, String publicKey) {
-        @Override public String toString() { return "PaymentCredentials[version=" + version + "]"; }
-    }
-
-    Long currentPaymentVersion() {
+    public Long currentPaymentVersion() {
         if (!"database".equals(source)) return null;
         return db.query("""
                 SELECT id, user_app_id, merchant_no, serial_no, public_key_id, payment_callback,
@@ -88,7 +82,7 @@ public class WechatConfigurationService {
         });
     }
 
-    PaymentCredentials payment(long version) {
+    public PaymentCredentials payment(long version) {
         Map<String, Object> row = db.queryForMap("SELECT * FROM wechat_config WHERE id=?", version);
         return new PaymentCredentials(version, appId(row), required(row, "merchant_no"), required(row, "serial_no"),
             required(row, "public_key_id"), required(row, "payment_callback"),
@@ -97,9 +91,7 @@ public class WechatConfigurationService {
             paymentSecret(row, "wechat_public_secret_id", "wechat_public"));
     }
 
-    record TransferConfiguration(long version, String appId) {}
-
-    TransferConfiguration currentTransferConfiguration() {
+    public TransferConfiguration currentTransferConfiguration() {
         return db.query("""
                 SELECT id, user_app_id, merchant_no, serial_no, public_key_id,
                     merchant_private_secret_id, wechat_public_secret_id
@@ -117,7 +109,7 @@ public class WechatConfigurationService {
     }
 
     /** 新转账使用统一 AppID；已记录渠道的转账按其配置版本与 AppID 查单。 */
-    PaymentCredentials transferPayment(long version, boolean merchant, String appId) {
+    public PaymentCredentials transferPayment(long version, boolean merchant, String appId) {
         Map<String, Object> row = db.queryForMap("SELECT * FROM wechat_config WHERE id=?", version);
         String historicalAppId = Objects.toString(row.get(merchant ? "merchant_app_id" : "rider_app_id"), "");
         if (appId.isBlank() || (!appId.equals(row.get("user_app_id")) && !appId.equals(historicalAppId))) {
@@ -169,7 +161,7 @@ public class WechatConfigurationService {
         }
     }
 
-    static ResponseStatusException paymentUnavailable() {
+    public static ResponseStatusException paymentUnavailable() {
         return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "微信支付暂不可用，请稍后重试");
     }
 
@@ -178,9 +170,9 @@ public class WechatConfigurationService {
         return configured.isEmpty() ? fallbackAppId : configured;
     }
 
-    private static Credentials checked(String appId, String secret) {
+    private static WechatCredentials checked(String appId, String secret) {
         if (appId == null || appId.isBlank() || secret == null || secret.isBlank()) throw unavailable();
-        return new Credentials(appId, secret);
+        return new WechatCredentials(appId, secret);
     }
 
     private static ResponseStatusException unavailable() {

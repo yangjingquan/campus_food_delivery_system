@@ -1,7 +1,8 @@
-package com.campusfood.user;
+package com.campusfood.user.service;
 
 import com.campusfood.domain.BusinessStates.WithdrawalReason;
 import com.campusfood.domain.WithdrawalLimits;
+import com.campusfood.user.dto.PaymentCredentials;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
@@ -26,7 +27,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Service
-class RiderTransferService {
+public class RiderTransferService {
     private static final Logger log = LoggerFactory.getLogger(RiderTransferService.class);
     private static final String COMMISSION_SCENE = "1005";
     private static final String COMPENSATION_DESCRIPTION = "报酬说明";
@@ -83,7 +84,7 @@ class RiderTransferService {
     private final Settings rider;
     private final Settings merchant;
 
-    RiderTransferService(JdbcTemplate db, WechatConfigurationService config, WechatPayClient wechat,
+    public RiderTransferService(JdbcTemplate db, WechatConfigurationService config, WechatPayClient wechat,
                          ObjectMapper json, @Value("${app.rider-transfer.scene:}") String scene,
                          @Value("${app.rider-transfer.reports:[]}") String reports,
                          @Value("${app.rider-transfer.admin-url:http://localhost:8080}") String adminUrl,
@@ -104,13 +105,13 @@ class RiderTransferService {
     }
 
     @Scheduled(fixedDelayString = "${app.rider-transfer.scan-ms:30000}", initialDelay = 30000)
-    void scan() {
+    public void scan() {
         returnPendingBelowMinimum();
         scan(Party.RIDER, rider);
     }
 
     @Scheduled(fixedDelayString = "${app.rider-transfer.scan-ms:30000}", initialDelay = 30000)
-    void scanMerchant() {
+    public void scanMerchant() {
         scan(Party.MERCHANT, merchant);
     }
 
@@ -283,7 +284,7 @@ class RiderTransferService {
     }
 
     private Map<String, Object> payload(Party party, Settings settings, Map<String, Object> order, String bill,
-            WechatConfigurationService.PaymentCredentials credentials) {
+            PaymentCredentials credentials) {
         boolean forMerchant = party == Party.MERCHANT;
         long amount = ((Number) order.get("amount_cents")).longValue();
         var payload = new LinkedHashMap<String, Object>(Map.of(
@@ -368,7 +369,7 @@ class RiderTransferService {
     }
 
     /** 申请时间在管理员端已按北京时间入库，生成报备时只去掉秒。 */
-    List<Map<String, String>> reportsFor(String createdAt) {
+    public List<Map<String, String>> reportsFor(String createdAt) {
         if (!COMMISSION_SCENE.equals(rider.scene())) return rider.reports();
         String description = LocalDateTime.parse(createdAt == null ? "" : createdAt, APPLICATION_TIME)
             .format(REPORT_TIME) + "配送费提现";
@@ -426,7 +427,7 @@ class RiderTransferService {
     }
 
     private void validateTransfer(Map<String, Object> order,
-            WechatConfigurationService.PaymentCredentials credentials, String bill, JsonNode result) {
+            PaymentCredentials credentials, String bill, JsonNode result) {
         // 查单的签名、商户、AppID、收款人及金额均须匹配原提现申请。
         if (!bill.equals(result.path("out_bill_no").asText())
                 || !credentials.merchant().equals(result.path("mch_id").asText())

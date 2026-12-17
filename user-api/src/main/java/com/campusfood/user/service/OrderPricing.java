@@ -1,4 +1,4 @@
-package com.campusfood.user;
+package com.campusfood.user.service;
 
 import com.campusfood.domain.PricingRules;
 import com.campusfood.domain.PricingRules.Mode;
@@ -11,7 +11,7 @@ import java.util.Map;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
-final class OrderPricing {
+public final class OrderPricing {
     record Applied(String source, long version, long defaultVersion, PricingRules rules,
                    int merchantWaitMinutes, int riderWaitMinutes) {}
 

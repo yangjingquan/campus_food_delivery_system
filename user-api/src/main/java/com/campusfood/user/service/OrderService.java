@@ -1,4 +1,4 @@
-package com.campusfood.user;
+package com.campusfood.user.service;
 
 import com.campusfood.domain.BusinessStates.Business;
 import com.campusfood.domain.BusinessStates.Fulfillment;
@@ -7,6 +7,8 @@ import com.campusfood.domain.BusinessStates.Payment;
 import com.campusfood.domain.BusinessStates.Refund;
 import com.campusfood.domain.BusinessStates.Settlement;
 import com.campusfood.domain.PricingRules.Mode;
+import com.campusfood.user.dto.AddressCoordinates;
+import com.campusfood.user.dto.PaymentCredentials;
 
 import org.slf4j.LoggerFactory;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -298,14 +300,14 @@ public class OrderService {
         }
     }
 
-    private WechatConfigurationService.PaymentCredentials paymentConfig(Map<String, Object> row) {
+    private PaymentCredentials paymentConfig(Map<String, Object> row) {
         if (!"wechat".equals(row.get("payment_mode")) || !(row.get("wechat_config_version") instanceof Number version)) {
             throw WechatConfigurationService.paymentUnavailable();
         }
         return wechatConfiguration.payment(version.longValue());
     }
 
-    private boolean reconcile(Map<String, Object> row, WechatConfigurationService.PaymentCredentials config, JsonNode result) {
+    private boolean reconcile(Map<String, Object> row, PaymentCredentials config, JsonNode result) {
         if (!"SUCCESS".equals(result.path("trade_state").asText())) return false;
         var amount = result.path("amount");
         String transactionId = result.path("transaction_id").asText();

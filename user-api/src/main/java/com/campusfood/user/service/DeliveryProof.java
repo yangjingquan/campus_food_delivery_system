@@ -1,4 +1,4 @@
-package com.campusfood.user;
+package com.campusfood.user.service;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -8,13 +8,13 @@ import javax.imageio.stream.MemoryCacheImageInputStream;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
-final class DeliveryProof {
-    static final int MAX_BYTES = 4 * 1024 * 1024;
+public final class DeliveryProof {
+    public static final int MAX_BYTES = 4 * 1024 * 1024;
     private static final long MAX_PIXELS = 16_000_000;
 
     private DeliveryProof() {}
 
-    static String mediaType(byte[] photo) {
+    public static String mediaType(byte[] photo) {
         if (photo == null || photo.length == 0 || photo.length > MAX_BYTES) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请上传 4 MB 以内的送达照片");
         }

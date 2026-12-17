@@ -1,4 +1,4 @@
-package com.campusfood.user;
+package com.campusfood.user.service;
 
 import com.campusfood.domain.BusinessStates.Payment;
 import com.campusfood.domain.BusinessStates.Fulfillment;
@@ -7,6 +7,7 @@ import com.campusfood.domain.BusinessStates.RefundChannel;
 import com.campusfood.domain.BusinessStates.RefundEvent;
 import com.campusfood.domain.BusinessStates.RefundOperator;
 import com.campusfood.domain.InlinePhoto;
+import com.campusfood.user.dto.RefundPhoto;
 
 import tools.jackson.databind.JsonNode;
 import org.slf4j.LoggerFactory;
@@ -586,8 +587,6 @@ public class RefundService {
         if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "售后记录不存在");
         return rows.get(0);
     }
-
-    public record RefundPhoto(byte[] data, String mediaType) {}
 
     public RefundPhoto userPhoto(long userId, String refundId) {
         ownedRefund(userId, refundId, false);

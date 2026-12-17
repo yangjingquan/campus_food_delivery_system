@@ -1,7 +1,8 @@
-package com.campusfood.user;
+package com.campusfood.user.service;
 
 import com.campusfood.domain.PricingRules;
 import com.campusfood.domain.PricingRules.Mode;
+import com.campusfood.user.dto.Photo;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -52,8 +53,6 @@ public class CatalogService {
         result.put("schoolName", "示例大学");
         return result;
     }
-
-    public record Photo(byte[] bytes, String mediaType) {}
 
     public Photo photo(boolean product, String id) {
         String table = product ? "merchant_product_photo" : "merchant_store_photo";
