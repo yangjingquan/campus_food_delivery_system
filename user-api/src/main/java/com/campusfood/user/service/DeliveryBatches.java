@@ -2,16 +2,19 @@ package com.campusfood.user.service;
 
 import com.campusfood.domain.BusinessStates.Fulfillment;
 import com.campusfood.domain.BusinessStates.Intervention;
-
+import com.campusfood.user.dao.BusinessOrderMapper;
+import com.campusfood.user.dao.CatalogDao;
+import com.campusfood.user.dao.DeliveryDao;
+import com.campusfood.user.dao.OperationsConfigMapper;
+import com.campusfood.user.dao.UserOrderDetailMapper;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -19,25 +22,26 @@ import org.springframework.stereotype.Service;
 public class DeliveryBatches {
     private static final ZoneId CAMPUS_ZONE = ZoneId.of("Asia/Shanghai");
     private static final String WAITING = Fulfillment.AWAITING_RIDER.name();
-    private final JdbcTemplate db;
+    private final OperationsConfigMapper operationsConfigMapper;
+    private final CatalogDao catalogDao;
+    private final UserOrderDetailMapper orderDetailMapper;
+    private final DeliveryDao deliveryDao;
+    private final BusinessOrderMapper businessOrderMapper;
 
-    public DeliveryBatches(JdbcTemplate db) {
-        this.db = db;
+    public DeliveryBatches(OperationsConfigMapper operationsConfigMapper, CatalogDao catalogDao,
+            UserOrderDetailMapper orderDetailMapper, DeliveryDao deliveryDao,
+            BusinessOrderMapper businessOrderMapper) {
+        this.operationsConfigMapper = operationsConfigMapper;
+        this.catalogDao = catalogDao;
+        this.orderDetailMapper = orderDetailMapper;
+        this.deliveryDao = deliveryDao;
+        this.businessOrderMapper = businessOrderMapper;
     }
 
-    void recordArrival(String orderId, long now) {
-        Map<String, Object> rule = db.queryForMap("""
-            SELECT id,service_start,service_end,peak_start,peak_end,regular_batch,peak_batch
-            FROM operations_config ORDER BY id DESC LIMIT 1
-            """);
-        rule.put("peakPeriods", db.queryForList("""
-            SELECT start_time AS start,end_time AS end FROM operations_peak_period
-            WHERE config_id=? ORDER BY start_time
-            """, rule.get("id")));
-        db.update("""
-            UPDATE user_order_detail SET arrived_at=?,batch_alert_at=?,batch_rule_id=?
-            WHERE order_id=? AND arrived_at IS NULL
-            """, now, secondDeparture(now, rule), rule.get("id"), orderId);
+    public void recordArrival(String orderId, long now) {
+        Map<String, Object> rule = new LinkedHashMap<>(operationsConfigMapper.findLatestBatchRule());
+        rule.put("peakPeriods", catalogDao.listPeakPeriods(rule.get("id")));
+        orderDetailMapper.recordArrival(orderId, now, secondDeparture(now, rule), rule.get("id"));
     }
 
     public static long secondDeparture(long arrival, Map<String, Object> rule) {
@@ -77,18 +81,11 @@ public class DeliveryBatches {
     }
 
     @Scheduled(fixedDelayString = "${app.delivery-batch-scan-ms:30000}", initialDelay = 10000)
-    void flagOverdue() {
+    public void flagOverdue() {
         long now = System.currentTimeMillis();
-        var orderIds = db.queryForList("""
-            SELECT o.id FROM user_order_detail d JOIN business_order o ON o.id=d.order_id
-            WHERE d.batch_alert_at<=? AND o.fulfill_status=? AND o.intervene=FALSE
-            ORDER BY d.batch_alert_at LIMIT 100
-            """, String.class, now, WAITING);
+        var orderIds = deliveryDao.findOverdueAwaitingRiderOrderIds(now, WAITING);
         for (String orderId : orderIds) {
-            db.update("""
-                UPDATE business_order SET intervene=TRUE,intervene_code=?,intervene_reason=NULL
-                WHERE id=? AND fulfill_status=? AND intervene=FALSE
-                """, Intervention.PICKUP_OVERDUE.name(), orderId, WAITING);
+            businessOrderMapper.flagPickupOverdue(orderId, WAITING, Intervention.PICKUP_OVERDUE.name());
         }
     }
 }

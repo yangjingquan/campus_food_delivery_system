@@ -7,16 +7,23 @@ import com.campusfood.domain.BusinessStates.Payment;
 import com.campusfood.domain.BusinessStates.Refund;
 import com.campusfood.domain.BusinessStates.Settlement;
 import com.campusfood.domain.PricingRules.Mode;
+import com.campusfood.user.dao.BusinessOrderMapper;
+import com.campusfood.user.dao.OrderDao;
+import com.campusfood.user.dao.PaymentOrderMapper;
+import com.campusfood.user.dao.RiderDeliveryProofMapper;
+import com.campusfood.user.dao.UserOrderDetailMapper;
+import com.campusfood.user.dao.UserOrderItemMapper;
+import com.campusfood.user.dao.UserProfileMapper;
 import com.campusfood.user.dto.AddressCoordinates;
 import com.campusfood.user.dto.PaymentCredentials;
-
-import org.slf4j.LoggerFactory;
-import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.transaction.PlatformTransactionManager;
+import com.campusfood.user.entity.BusinessOrder;
+import com.campusfood.user.entity.PaymentOrder;
+import com.campusfood.user.entity.UserOrderDetail;
+import com.campusfood.user.entity.UserOrderItem;
 import java.math.BigDecimal;
-import java.sql.Timestamp;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -27,16 +34,18 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import tools.jackson.databind.JsonNode;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.stereotype.Service;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
 
 @Service
 public class OrderService {
@@ -51,7 +60,14 @@ public class OrderService {
                                long minimumOrderCents, long merchantOrderCode, String merchantAddress) {}
     private record OrderLine(CatalogLine product, int quantity) {}
 
-    private final JdbcTemplate db;
+    private final UserProfileMapper userProfileMapper;
+    private final PaymentOrderMapper paymentOrderMapper;
+    private final BusinessOrderMapper businessOrderMapper;
+    private final UserOrderDetailMapper orderDetailMapper;
+    private final UserOrderItemMapper orderItemMapper;
+    private final RiderDeliveryProofMapper deliveryProofMapper;
+    private final OrderDao orderDao;
+    private final OrderPricing orderPricing;
     private final AddressService addresses;
     @Autowired private WechatConfigurationService wechatConfiguration;
     @Autowired private WechatPayClient wechatPay;
@@ -59,7 +75,20 @@ public class OrderService {
     @Value("${app.payment.mode:disabled}") private String paymentMode;
     @Value("${app.unpaid-timeout-minutes:30}") private int unpaidTimeoutMinutes;
 
-    public OrderService(JdbcTemplate db, AddressService addresses) { this.db = db; this.addresses = addresses; }
+    public OrderService(UserProfileMapper userProfileMapper, PaymentOrderMapper paymentOrderMapper,
+            BusinessOrderMapper businessOrderMapper, UserOrderDetailMapper orderDetailMapper,
+            UserOrderItemMapper orderItemMapper, RiderDeliveryProofMapper deliveryProofMapper,
+            OrderDao orderDao, OrderPricing orderPricing, AddressService addresses) {
+        this.userProfileMapper = userProfileMapper;
+        this.paymentOrderMapper = paymentOrderMapper;
+        this.businessOrderMapper = businessOrderMapper;
+        this.orderDetailMapper = orderDetailMapper;
+        this.orderItemMapper = orderItemMapper;
+        this.deliveryProofMapper = deliveryProofMapper;
+        this.orderDao = orderDao;
+        this.orderPricing = orderPricing;
+        this.addresses = addresses;
+    }
 
     @Transactional
     public Map<String, Object> checkout(long userId, Map<String, Object> body) {
@@ -89,8 +118,8 @@ public class OrderService {
         if (tableware.length() > 32) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "餐具说明最多 32 个字符");
         String fingerprint = fingerprint(pickup ? "pickup" : addressId, requested, remark, tableware);
         // 并发重试先锁同一用户，再判断请求编号是否已创建支付单。
-        db.queryForObject("SELECT id FROM user_profile WHERE id=? FOR UPDATE", Long.class, userId);
-        List<Map<String, Object>> previous = db.queryForList("SELECT id,request_fingerprint FROM payment_order WHERE user_id=? AND request_key=? FOR UPDATE", userId, requestKey);
+        userProfileMapper.lockById(userId);
+        List<Map<String, Object>> previous = paymentOrderMapper.lockByUserAndRequestKey(userId, requestKey);
         if (!previous.isEmpty()) {
             if (!fingerprint.equals(previous.get(0).get("request_fingerprint"))) throw new ResponseStatusException(HttpStatus.CONFLICT, "该下单请求标识已用于其他购物车，请刷新后重试");
             return checkoutResponse(previous.get(0).get("id").toString());
@@ -102,7 +131,7 @@ public class OrderService {
         if (pickup && grouped.size() != 1) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "到店自取仅支持单店下单");
         }
-        var pricingByMerchant = OrderPricing.current(db, grouped.keySet());
+        var pricingByMerchant = orderPricing.current(grouped.keySet());
         Map<String, Long> subtotals = new LinkedHashMap<>();
         Map<String, Long> deliveryFees = new LinkedHashMap<>();
         long foodTotal = 0;
@@ -137,11 +166,19 @@ public class OrderService {
         String paymentId = realPayment ? UUID.randomUUID().toString().replace("-", "") : "P-" + UUID.randomUUID();
         Instant now = Instant.now();
         Instant expiresAt = now.plusSeconds(Math.max(1, unpaidTimeoutMinutes) * 60L);
-        db.update("INSERT INTO payment_order(id,user_id,request_key,request_fingerprint,amount_cents,status,payment_mode,expires_at) VALUES(?,?,?,?,?,?,?,?)",
-            paymentId, userId, requestKey, fingerprint, total, Payment.UNPAID.name(), paymentMode, Timestamp.from(expiresAt));
+        var paymentOrder = new PaymentOrder();
+        paymentOrder.setId(paymentId);
+        paymentOrder.setUserId(userId);
+        paymentOrder.setRequestKey(requestKey);
+        paymentOrder.setRequestFingerprint(fingerprint);
+        paymentOrder.setAmountCents(total);
+        paymentOrder.setStatus(Payment.UNPAID.name());
+        paymentOrder.setPaymentMode(paymentMode);
+        paymentOrder.setExpiresAt(Timestamp.from(expiresAt));
+        paymentOrderMapper.insert(paymentOrder);
 
         if (realPayment) {
-            db.update("UPDATE payment_order SET wechat_config_version=? WHERE id=?", configurationVersion, paymentId);
+            paymentOrderMapper.setWechatConfigVersion(paymentId, configurationVersion);
         }
 
         List<Map<String, Object>> merchantOrders = new ArrayList<>();
@@ -156,32 +193,44 @@ public class OrderService {
                 CatalogLine item = line.product();
                 if (!summary.isEmpty()) summary.append("、");
                 summary.append(item.productName()).append(" × ").append(line.quantity());
-                int changed = db.update("UPDATE merchant_product SET reserved=reserved+? WHERE id=? AND available=TRUE AND stock-reserved>=?",
-                    line.quantity(), item.productId(), line.quantity());
+                int changed = orderDao.reserveProductStock(item.productId(), line.quantity());
                 if (changed != 1) throw new ResponseStatusException(HttpStatus.CONFLICT, item.productName() + " 库存刚刚变化，请重新确认");
             }
             long merchantTotal = Math.addExact(foodCents, deliveryFee);
             String orderId = insertMerchantOrder(now, paymentId, first, limit(summary.toString(), 490),
                 foodCents, deliveryFee, merchantTotal, fulfillmentType);
-            db.update("""
-                INSERT INTO user_order_detail(order_id,user_id,payment_id,address_id,receiver_name,phone,building,room,
-                    operations_rule_id,food_rate_snapshot,destination_latitude,destination_longitude,pickup_address,
-                    merchant_settlement_wait_minutes,rider_settlement_wait_minutes,order_remark,tableware_note)
-                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-                """, orderId, userId, paymentId, pickup ? null : addressId,
-                address.getOrDefault("name", ""), address.getOrDefault("phone", ""),
-                address.getOrDefault("building", ""), address.getOrDefault("room", ""),
-                pricing.defaultVersion(), pricing.rules().food().mode() == Mode.PERCENTAGE
-                    ? BigDecimal.valueOf(pricing.rules().food().value(), 2) : null,
-                pickup ? null : coordinates.latitude(), pickup ? null : coordinates.longitude(),
-                pickup ? first.merchantAddress() : null, pricing.merchantWaitMinutes(), pricing.riderWaitMinutes(),
-                remark, tableware);
-            OrderPricing.lock(db, orderId, pricing);
+            var detail = new UserOrderDetail();
+            detail.setOrderId(orderId);
+            detail.setUserId(userId);
+            detail.setPaymentId(paymentId);
+            detail.setAddressId(pickup ? null : addressId);
+            detail.setReceiverName(String.valueOf(address.getOrDefault("name", "")));
+            detail.setPhone(String.valueOf(address.getOrDefault("phone", "")));
+            detail.setBuilding(String.valueOf(address.getOrDefault("building", "")));
+            detail.setRoom(String.valueOf(address.getOrDefault("room", "")));
+            detail.setOperationsRuleId(pricing.defaultVersion());
+            detail.setFoodRateSnapshot(pricing.rules().food().mode() == Mode.PERCENTAGE
+                ? BigDecimal.valueOf(pricing.rules().food().value(), 2) : null);
+            detail.setDestinationLatitude(pickup ? null : coordinates.latitude());
+            detail.setDestinationLongitude(pickup ? null : coordinates.longitude());
+            detail.setPickupAddress(pickup ? first.merchantAddress() : null);
+            detail.setMerchantSettlementWaitMinutes(pricing.merchantWaitMinutes());
+            detail.setRiderSettlementWaitMinutes(pricing.riderWaitMinutes());
+            detail.setOrderRemark(remark);
+            detail.setTablewareNote(tableware);
+            orderDetailMapper.insert(detail);
+            orderPricing.lock(orderId, pricing);
             for (OrderLine line : merchantLines) {
                 CatalogLine item = line.product();
                 long amount = Math.multiplyExact(item.priceCents(), line.quantity());
-                db.update("INSERT INTO user_order_item(order_id,product_id,name_snapshot,price_cents,quantity,amount_cents) VALUES(?,?,?,?,?,?)",
-                    orderId, item.productId(), item.productName(), item.priceCents(), line.quantity(), amount);
+                var orderItem = new UserOrderItem();
+                orderItem.setOrderId(orderId);
+                orderItem.setProductId(item.productId());
+                orderItem.setNameSnapshot(item.productName());
+                orderItem.setPriceCents(item.priceCents());
+                orderItem.setQuantity(line.quantity());
+                orderItem.setAmountCents(amount);
+                orderItemMapper.insert(orderItem);
             }
             merchantOrders.add(Map.of("id", orderId, "merchantId", entry.getKey(), "merchantName", first.merchantName(),
                 "foodCents", foodCents, "deliveryFeeCents", deliveryFee, "amountCents", merchantTotal,
@@ -202,14 +251,26 @@ public class OrderService {
             String orderId = prefix + String.format(Locale.ROOT, "%04d", suffix);
             try {
                 // 用订单主键约束处理并发撞号。只重试订单插入，避免重复预占库存。
-                db.update("""
-                    INSERT INTO business_order(id,payment_id,merchant_id,merchant,items,food_cents,delivery_cents,
-                        paid_cents,payment_status,fulfill_status,refund_status,settlement_status,accepted,pending_refund,
-                        locking,payment_count,paid_at,fulfillment_type)
-                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-                    """, orderId, paymentId, merchant.merchantId(), merchant.merchantName(), summary, foodCents, fee,
-                    total, Payment.UNPAID.name(), Fulfillment.PENDING_PAYMENT.name(), Refund.NO_AFTER_SALE.name(),
-                Settlement.PENDING_PAYMENT.name(), false, false, false, 0, 0L, fulfillmentType);
+                var order = new BusinessOrder();
+                order.setId(orderId);
+                order.setPaymentId(paymentId);
+                order.setMerchantId(merchant.merchantId());
+                order.setMerchant(merchant.merchantName());
+                order.setItems(summary);
+                order.setFoodCents(foodCents);
+                order.setDeliveryCents(fee);
+                order.setPaidCents(total);
+                order.setPaymentStatus(Payment.UNPAID.name());
+                order.setFulfillStatus(Fulfillment.PENDING_PAYMENT.name());
+                order.setRefundStatus(Refund.NO_AFTER_SALE.name());
+                order.setSettlementStatus(Settlement.PENDING_PAYMENT.name());
+                order.setAccepted(false);
+                order.setPendingRefund(false);
+                order.setLocking(false);
+                order.setPaymentCount(0);
+                order.setPaidAt(0L);
+                order.setFulfillmentType(fulfillmentType);
+                businessOrderMapper.insert(order);
                 return orderId;
             } catch (DuplicateKeyException collision) {
                 // 本表的唯一键是订单号，重新生成随机尾号后再尝试。
@@ -219,8 +280,8 @@ public class OrderService {
     }
 
     private Map<String, Object> checkoutResponse(String paymentId) {
-        Map<String, Object> payment = db.queryForMap("SELECT id,amount_cents,status,payment_mode,expires_at FROM payment_order WHERE id=?", paymentId);
-        List<Map<String, Object>> orders = db.queryForList("SELECT id,merchant_id AS merchantId,merchant AS merchantName,food_cents AS foodCents,delivery_cents AS deliveryFeeCents,paid_cents AS amountCents,fulfill_status AS status,fulfillment_type AS fulfillmentType,CONCAT('#',IF(fulfillment_type='pickup','Z','W'),pickup_number) AS pickupCode FROM business_order WHERE payment_id=? ORDER BY merchant_id", paymentId);
+        Map<String, Object> payment = paymentOrderMapper.findSummaryById(paymentId);
+        List<Map<String, Object>> orders = orderDao.listCheckoutMerchantOrders(paymentId);
         long foodCents = orders.stream().mapToLong(row -> ((Number) row.get("foodCents")).longValue()).sum();
         long deliveryFeeCents = orders.stream().mapToLong(row -> ((Number) row.get("deliveryFeeCents")).longValue()).sum();
         return Map.of("payment", Map.of("id", payment.get("id"), "amountCents", payment.get("amount_cents"), "status", payment.get("status"),
@@ -252,7 +313,7 @@ public class OrderService {
         Map<String, Object> row = paymentRow(userId, id, true);
         checkCanPrepare(row);
         // 下单请求可能在网络超时后仍被微信受理，必须先持久化尝试标记。
-        db.update("UPDATE payment_order SET wechat_started=TRUE WHERE id=?", id);
+        paymentOrderMapper.markWechatStarted(id);
     }
 
     @Transactional
@@ -264,9 +325,9 @@ public class OrderService {
         var config = paymentConfig(row);
         String prepayId = (String) row.get("prepay_id");
         if (prepayId == null) {
-            String openid = db.queryForObject("SELECT openid FROM user_profile WHERE id=?", String.class, userId);
+            String openid = userProfileMapper.findOpenidById(userId);
             prepayId = wechatPay.prepay(config, id, openid, ((Number) row.get("amount_cents")).longValue(), expiry);
-            db.update("UPDATE payment_order SET prepay_id=? WHERE id=?", prepayId, id);
+            paymentOrderMapper.setPrepayId(id, prepayId);
         }
         return wechatPay.parameters(config, prepayId);
     }
@@ -294,7 +355,9 @@ public class OrderService {
         if (version == null) throw WechatConfigurationService.paymentUnavailable();
         JsonNode result = wechatPay.notification(wechatConfiguration.payment(version), timestamp, nonce, serial, signature, body);
         String id = result.path("out_trade_no").asText();
-        Map<String, Object> row = db.queryForMap("SELECT * FROM payment_order WHERE id=? FOR UPDATE", id);
+        List<Map<String, Object>> locked = paymentOrderMapper.lockById(id);
+        if (locked.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "支付单不存在");
+        Map<String, Object> row = locked.get(0);
         if (!reconcile(row, paymentConfig(row), result)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "微信支付通知状态无效");
         }
@@ -327,21 +390,14 @@ public class OrderService {
     private void markPaid(Map<String, Object> row, String transactionId, long now, boolean mock) {
         String paymentId = (String) row.get("id");
         if (Payment.PAYMENT_SUCCEEDED.is(row.get("status")) && transactionId.equals(row.get("transaction_id"))) return;
-        int changed = db.update("""
-                UPDATE payment_order SET status='PAYMENT_SUCCEEDED',paid_at=?,transaction_id=?
-                WHERE id=? AND status='UNPAID'
-                """, now, transactionId, paymentId);
+        int changed = paymentOrderMapper.markPaid(paymentId, now, transactionId);
         if (changed != 1) throw new ResponseStatusException(HttpStatus.CONFLICT, "支付状态已变化，请刷新订单");
-        List<String> orderIds = db.queryForList("SELECT id FROM business_order WHERE payment_id=? ORDER BY merchant_id", String.class, paymentId);
+        List<String> orderIds = businessOrderMapper.listIdsByPaymentIdOrdered(paymentId);
         for (String orderId : orderIds) {
-            db.update("""
-                UPDATE business_order SET payment_status=?,fulfill_status='AWAITING_MERCHANT',settlement_status='PENDING_SETTLEMENT',paid_at=?
-                WHERE id=? AND payment_status='UNPAID'
-                """, (mock ? Payment.MOCK_PAYMENT_SUCCEEDED : Payment.PAYMENT_SUCCEEDED).name(), now, orderId);
-            for (Map<String, Object> item : db.queryForList("SELECT product_id,quantity FROM user_order_item WHERE order_id=?", orderId)) {
-                int quantity = ((Number) item.get("quantity")).intValue();
-                int inventoryChanged = db.update("UPDATE merchant_product SET stock=stock-?,reserved=reserved-?,sold_count=sold_count+? WHERE id=? AND stock>=? AND reserved>=?",
-                    quantity, quantity, quantity, item.get("product_id"), quantity, quantity);
+            businessOrderMapper.markPaid(orderId, (mock ? Payment.MOCK_PAYMENT_SUCCEEDED : Payment.PAYMENT_SUCCEEDED).name(), now);
+            for (UserOrderItem item : orderItemMapper.listProductQuantities(orderId)) {
+                int quantity = item.getQuantity();
+                int inventoryChanged = orderDao.deductPaidProductStock(item.getProductId(), quantity);
                 if (inventoryChanged != 1) throw new ResponseStatusException(HttpStatus.CONFLICT, "库存状态变化，支付订单已锁定，请联系平台核实");
             }
         }
@@ -349,7 +405,7 @@ public class OrderService {
 
     public Map<String, Object> payment(long userId, String paymentId) {
         Map<String, Object> row = paymentRow(userId, paymentId, false);
-        List<Map<String, Object>> orders = db.queryForList("SELECT id,merchant,food_cents AS foodCents,delivery_cents AS deliveryFeeCents,paid_cents AS amountCents,fulfill_status AS status,fulfillment_type AS fulfillmentType,CONCAT('#',IF(fulfillment_type='pickup','Z','W'),pickup_number) AS pickupCode FROM business_order WHERE payment_id=? ORDER BY merchant_id", paymentId);
+        List<Map<String, Object>> orders = orderDao.listPaymentMerchantOrders(paymentId);
         long foodCents = orders.stream().mapToLong(item -> ((Number) item.get("foodCents")).longValue()).sum();
         long deliveryFeeCents = orders.stream().mapToLong(item -> ((Number) item.get("deliveryFeeCents")).longValue()).sum();
         return Map.of("id", row.get("id"), "amountCents", row.get("amount_cents"), "status", row.get("status"),
@@ -361,45 +417,7 @@ public class OrderService {
         if (page < 1) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "页码必须从 1 开始");
         long offset = (page - 1L) * ORDER_PAGE_SIZE;
         // 待支付按支付单分页，已支付或已关闭按商户订单分页。多取一条判断是否还有下一页。
-        String condition = switch (filter) {
-            case ALL -> "TRUE";
-            case PENDING_PAYMENT, UNPAID -> "p.status='UNPAID'";
-            case IN_PROGRESS -> "p.status='PAYMENT_SUCCEEDED' AND o.fulfill_status NOT IN ('COMPLETED','CLOSED')";
-            case AFTER_SALE -> "o.refund_status<>'NO_AFTER_SALE'";
-            default -> "(o.fulfill_status=? OR p.status=?)";
-        };
-        var args = new ArrayList<Object>();
-        args.add(userId);
-        if (condition.contains("?")) {
-            args.add(filter.name());
-            args.add(filter.name());
-        }
-        args.add(ORDER_PAGE_SIZE + 1);
-        args.add(offset);
-        args.add(userId);
-        var rows = db.queryForList("""
-            WITH page_entries AS (
-                SELECT IF(p.status='UNPAID',d.payment_id,d.order_id) AS entry_id,
-                       p.status='UNPAID' AS pending, MAX(d.created_at) AS entry_time
-                FROM user_order_detail d JOIN business_order o ON o.id=d.order_id
-                JOIN payment_order p ON p.id=d.payment_id
-                WHERE d.user_id=? AND %s
-                GROUP BY entry_id,pending
-                ORDER BY pending DESC,entry_time DESC,entry_id DESC
-                LIMIT ? OFFSET ?
-            )
-            SELECT e.entry_id AS entryId,o.id,o.payment_id AS paymentId,o.merchant_id AS merchantId,
-                   o.merchant AS merchantName,o.items,o.food_cents AS foodCents,o.delivery_cents AS deliveryFeeCents,
-                   o.paid_cents AS paidCents,o.refunded_cents AS refundedCents,o.food_refunded_cents AS foodRefundedCents,
-                   o.payment_status AS paymentStatus,o.fulfill_status AS fulfillStatus,o.fulfillment_type AS fulfillmentType,
-                   o.refund_status AS refundStatus,o.settlement_status AS settlementStatus,o.accepted,o.intervene,
-                   o.intervene_code AS interveneCode,o.intervene_reason AS interveneReason,e.entry_time AS createdAt,p.status AS mergedPaymentStatus
-            FROM page_entries e
-            JOIN user_order_detail d ON d.user_id=? AND
-                ((e.pending AND d.payment_id=e.entry_id) OR (NOT e.pending AND d.order_id=e.entry_id))
-            JOIN business_order o ON o.id=d.order_id JOIN payment_order p ON p.id=d.payment_id
-            ORDER BY e.pending DESC,e.entry_time DESC,e.entry_id DESC,o.id DESC
-            """.formatted(condition), args.toArray());
+        var rows = orderDao.listOrderPageRows(userId, filter.name(), ORDER_PAGE_SIZE + 1, offset);
 
         Map<String, List<Map<String, Object>>> entries = new LinkedHashMap<>();
         for (var row : rows) {
@@ -427,46 +445,21 @@ public class OrderService {
     }
 
     public Map<String, Object> detail(long userId, String orderId) {
-        List<Map<String, Object>> rows = db.queryForList("""
-            SELECT o.id,o.payment_id AS paymentId,o.merchant_id AS merchantId,o.merchant AS merchantName,o.items,
-                   o.food_cents AS foodCents,o.delivery_cents AS deliveryFeeCents,o.paid_cents AS paidCents,
-                   o.refunded_cents AS refundedCents,o.food_refunded_cents AS foodRefundedCents,
-                   o.payment_status AS paymentStatus,o.fulfill_status AS fulfillStatus,o.fulfillment_type AS fulfillmentType,
-                   o.refund_status AS refundStatus,o.settlement_status AS settlementStatus,o.accepted,
-                   o.pending_refund AS pendingRefund,o.intervene,o.intervene_code AS interveneCode,
-                   o.intervene_reason AS interveneReason,o.paid_at AS paidAt,o.completed_at AS completedAt,
-                   o.closed_at AS closedAt,d.address_id AS addressId,d.receiver_name AS receiverName,d.phone,
-                   d.building,d.room,d.first_closed_at AS firstClosedAt,d.pickup_address AS pickupAddress,
-                   COALESCE(d.order_remark,'') AS remark,COALESCE(d.tableware_note,'') AS tableware,
-                   m.phone AS merchantPhone,
-                   IF(o.fulfill_status='DELIVERING',r.phone,NULL) AS riderPhone,
-                   IF(o.fulfill_status='DELIVERING',r.name,NULL) AS riderName,
-                   (d.rider_settled_at IS NOT NULL OR d.merchant_settled_at IS NOT NULL) AS settlementRecorded,
-                   IF(d.pickup_rider_id IS NULL,GREATEST(0,o.delivery_cents-o.refunded_cents+o.food_refunded_cents),0) AS partialDeliveryRefundCents,
-                   CONCAT('#',IF(o.fulfillment_type='pickup','Z','W'),o.pickup_number) AS pickupCode,
-                   p.status AS mergedPaymentStatus
-            FROM business_order o
-            JOIN user_order_detail d ON d.order_id=o.id
-            JOIN payment_order p ON p.id=o.payment_id
-            LEFT JOIN merchant m ON m.id=o.merchant_id
-            LEFT JOIN rider r ON r.id=d.pickup_rider_id
-            WHERE d.user_id=? AND o.id=?
-            """, userId, orderId);
+        List<Map<String, Object>> rows = orderDao.findOrderDetail(userId, orderId);
         if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "订单不存在");
         Map<String, Object> result = new LinkedHashMap<>(rows.get(0));
-        result.put("items", db.queryForList("SELECT product_id AS productId,name_snapshot AS name,price_cents AS priceCents,quantity,amount_cents AS amountCents FROM user_order_item WHERE order_id=? ORDER BY id", orderId));
-        result.put("aftersales", db.queryForList("SELECT r.id,r.reason,r.type,r.amount_cents AS amountCents,r.delivery_refund_cents AS deliveryRefundCents,r.status,r.channel_status AS channelStatus,r.channel_detail AS channelDetail,r.channel_reason AS channelReason,r.created_at AS createdAt,COALESCE(x.description,'') AS description FROM refund_record r LEFT JOIN user_refund_detail x ON x.refund_id=r.id WHERE r.order_id=? ORDER BY r.created_at DESC", orderId));
+        result.put("items", orderDao.listOrderDetailItems(orderId));
+        result.put("aftersales", orderDao.listOrderDetailAftersales(orderId));
         result.put("locationAvailable", Fulfillment.DELIVERING.is(result.get("fulfillStatus")));
         result.put("deliveryPhotoAvailable", "delivery".equals(result.get("fulfillmentType"))
             && Fulfillment.COMPLETED.is(result.get("fulfillStatus"))
-            && Boolean.TRUE.equals(db.queryForObject(
-                "SELECT EXISTS(SELECT 1 FROM rider_delivery_proof WHERE order_id=?)", Boolean.class, orderId)));
+            && deliveryProofMapper.existsByOrderId(orderId));
         return result;
     }
 
     @Transactional
     public boolean expireUnpaid(String paymentId, long now) {
-        List<Map<String, Object>> rows = db.queryForList("SELECT * FROM payment_order WHERE id=? FOR UPDATE", paymentId);
+        List<Map<String, Object>> rows = paymentOrderMapper.lockById(paymentId);
         if (rows.isEmpty() || !Payment.UNPAID.is(rows.get(0).get("status")) || ((Timestamp) rows.get(0).get("expires_at")).getTime() > now) return false;
         Map<String, Object> row = rows.get(0);
         if (Boolean.TRUE.equals(row.get("wechat_started"))) {
@@ -478,18 +471,18 @@ public class OrderService {
             if ("NOTPAY".equals(state)) wechatPay.close(config, paymentId);
             else if (!"CLOSED".equals(state) && !"ORDER_NOT_EXIST".equals(remote.path("code").asText())) return false;
         }
-        db.update("UPDATE payment_order SET status='CLOSED' WHERE id=? AND status='UNPAID'", paymentId);
-        List<String> orderIds = db.queryForList("SELECT id FROM business_order WHERE payment_id=?", String.class, paymentId);
+        paymentOrderMapper.closeUnpaid(paymentId);
+        List<String> orderIds = businessOrderMapper.listIdsByPaymentId(paymentId);
         for (String orderId : orderIds) {
             releaseReservations(orderId);
-            db.update("UPDATE business_order SET payment_status='CLOSED',fulfill_status='CLOSED',settlement_status='CLOSED',closed_at=? WHERE id=? AND payment_status='UNPAID'", now, orderId);
+            businessOrderMapper.closeUnpaid(orderId, now);
         }
         return true;
     }
 
     @Scheduled(fixedDelayString = "${app.unpaid-scan-ms:30000}", initialDelayString = "${app.unpaid-initial-delay-ms:5000}")
     public void expireUnpaidOrders() {
-        List<String> expired = db.queryForList("SELECT id FROM payment_order WHERE status='UNPAID' AND expires_at<=CURRENT_TIMESTAMP ORDER BY expires_at LIMIT 100", String.class);
+        List<String> expired = orderDao.findExpiredUnpaidPaymentIds();
         long now = System.currentTimeMillis();
         var transactions = new TransactionTemplate(transactionManager);
         for (String paymentId : expired) {
@@ -505,17 +498,20 @@ public class OrderService {
         List<RequestedLine> sorted = requested.stream().sorted((a, b) -> a.productId().compareTo(b.productId())).toList();
         Map<String, CatalogLine> products = new LinkedHashMap<>();
         for (RequestedLine request : sorted) {
-            List<CatalogLine> found = db.query("""
-                SELECT p.id,p.merchant_id,m.name,p.name,p.description,p.price_cents,p.stock,p.reserved,
-                       m.business_status,m.minimum_order_cents,m.order_code,m.address
-                FROM merchant_product p JOIN merchant m ON m.id=p.merchant_id
-                WHERE p.id=? AND p.available=TRUE AND p.deleted_at IS NULL AND m.audit_status='APPROVED'
-                    AND m.listed AND m.deleted_at IS NULL FOR UPDATE
-                """, (rs, rowNum) -> new CatalogLine(rs.getString(1), rs.getString(2), rs.getString(3),
-                    rs.getString(4), rs.getString(5), rs.getLong(6), rs.getInt(7), rs.getInt(8),
-                    rs.getString(9), rs.getLong(10), rs.getLong(11), rs.getString(12)), request.productId());
+            List<Map<String, Object>> found = orderDao.lockProductForCheckout(request.productId());
             if (found.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, "商品已下架或不存在，请刷新菜单");
-            CatalogLine product = found.get(0);
+            Map<String, Object> row = found.get(0);
+            CatalogLine product = new CatalogLine(
+                String.valueOf(row.get("id")), String.valueOf(row.get("merchant_id")),
+                String.valueOf(row.get("merchant_name")), String.valueOf(row.get("product_name")),
+                row.get("description") == null ? null : row.get("description").toString(),
+                ((Number) row.get("price_cents")).longValue(),
+                ((Number) row.get("stock")).intValue(),
+                ((Number) row.get("reserved")).intValue(),
+                String.valueOf(row.get("business_status")),
+                ((Number) row.get("minimum_order_cents")).longValue(),
+                ((Number) row.get("order_code")).longValue(),
+                row.get("address") == null ? null : row.get("address").toString());
             if (!Business.STORE_OPEN.is(product.businessStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT, product.merchantName() + " 当前已打烊");
             if (product.stock() - product.reserved() < request.quantity()) throw new ResponseStatusException(HttpStatus.CONFLICT, product.productName() + " 库存不足");
             products.put(product.productId(), product);
@@ -541,20 +537,19 @@ public class OrderService {
 
     @Transactional
     public void releaseReservations(String orderId) {
-        List<Map<String, Object>> items = db.queryForList("SELECT product_id,quantity FROM user_order_item WHERE order_id=?", orderId);
-        for (Map<String, Object> item : items) {
-            db.update("UPDATE merchant_product SET reserved=GREATEST(0,reserved-?) WHERE id=?", item.get("quantity"), item.get("product_id"));
+        for (UserOrderItem item : orderItemMapper.listProductQuantities(orderId)) {
+            orderDao.releaseProductReservation(item.getProductId(), item.getQuantity());
         }
     }
 
     private Map<String, Object> paymentRow(long userId, String paymentId, boolean lock) {
-        String sql = "SELECT * FROM payment_order WHERE id=? AND user_id=?" + (lock ? " FOR UPDATE" : "");
-        List<Map<String, Object>> rows = db.queryForList(sql, paymentId, userId);
+        List<Map<String, Object>> rows = paymentOrderMapper.findByIdAndUserId(paymentId, userId, lock);
         if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "支付单不存在");
         return rows.get(0);
     }
 
     private static String text(Map<String, Object> body, String key) { return body.get(key) == null ? "" : body.get(key).toString().trim(); }
+
     private static String fingerprint(String addressId, List<RequestedLine> lines, String remark, String tableware) {
         try {
             String extra = (remark.isEmpty() && tableware.isEmpty()) ? "" : ("|" + remark + "|" + tableware);
@@ -564,5 +559,6 @@ public class OrderService {
             throw new IllegalStateException("SHA-256 不可用", exception);
         }
     }
+
     private static String limit(String value, int length) { return value.length() <= length ? value : value.substring(0, length); }
 }
