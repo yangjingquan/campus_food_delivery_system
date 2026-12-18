@@ -26,14 +26,15 @@ Production reads the merchant ID, merchant certificate serial and private key, W
 
 The mini program uses `POST /payments/{id}/prepare` to open WeChat checkout and `POST /payments/{id}/sync` to verify the result. Refunds are submitted asynchronously and reconciled by querying the same refund number. The local profile uses simulated payments and refunds.
 
-## Package Structure
+## Package Structure (RuoYi-style)
 
-- `controller`: HTTP routing, Bearer token / `X-Internal-Key` header extraction, request binding, and global exception handling (`ApiExceptionHandler`).
-- `service`: business rules, transaction boundaries, scheduled settlement/refund/transfer tasks, and WeChat client integrations.
-- `dao`: MyBatis-Plus `BaseMapper` interfaces for single-table CRUD, Lambda conditions, and atomic balance/counter updates (`FOR UPDATE` row locks only use fixed server-side SQL fragments), plus domain DAO interfaces for complex SQL.
-- `src/main/resources/mapper`: parameterized XML SQL for multi-table joins, `UNION`, CTE pagination, `INSERT IGNORE`, `ON DUPLICATE KEY UPDATE`, `JSON_OBJECT`, `GREATEST`/`COALESCE`, and whitelisted transfer channel tables.
-- `entity`: MyBatis-Plus entity mappings used by `BaseMapper` and Lambda wrappers. Mappers run with statement-level local cache and preserve null columns (`call-setters-on-nulls: true`) for compatibility with existing response shapes.
-- `dto`: typed request/response records (`Principal`, `Profile`, `Avatar`, `NicknameRequest`, `Banner`, `Photo`, `DeliveryPhoto`, `RefundPhoto`, `AddressCoordinates`, `WechatCredentials`, `PaymentCredentials`, `TransferConfiguration`); dynamic payloads continue to use `Map` for backwards compatibility.
+- `controller`: business-scoped HTTP controllers (`UserAuthController`, `UserProfileController`, `UserCatalogController`, `UserAddressController`, `UserOrderController`, `UserRefundController`, `HomeBannerController`, `InternalController`). All existing URL paths and JSON request/response formats remain unchanged.
+- `service` & `service/impl`: RuoYi-convention service interfaces (`I*Service`) and implementations (`*ServiceImpl`) owning business rules, transaction boundaries, scheduled settlement/refund/transfer jobs, and WeChat integrations.
+- `mapper`: unified MyBatis-Plus `*Mapper` interfaces (`BaseMapper` Lambda wrappers for single-table operations and XML-backed mappers for complex queries).
+- `src/main/resources/mapper/user`: parameterized `*Mapper.xml` files for multi-table joins, `UNION`, CTE pagination, `INSERT IGNORE`, `ON DUPLICATE KEY UPDATE`, `JSON_OBJECT`, `GREATEST`/`COALESCE`, and whitelisted transfer channel tables.
+- `domain`, `domain/dto`, `domain/vo`: table entities in `domain/`, request/internal transfer DTO records in `domain/dto/`, and view/binary response VO records in `domain/vo/`. Dynamic payloads continue to use `Map` for backwards compatibility.
+- `common/exception` & `common/utils`: global exception handler (`GlobalExceptionHandler`), `TransferResponseException`, `DeliveryProofUtils`, and `ServletAuthUtils`.
+- `config`: MyBatis-Plus mapper scan configuration (`MybatisPlusConfig`).
 - Root package `com.campusfood.user` keeps only `UserApiApplication`; Flyway migrations remain under `src/main/resources/db/migration`.
 
 ## Checks
