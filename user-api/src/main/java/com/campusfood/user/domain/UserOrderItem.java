@@ -13,6 +13,13 @@ public class UserOrderItem {
     private String productId;
     private String nameSnapshot;
     private Long priceCents;
+    private Long basePriceCents;
+    private String optionText;
+
+    public Long getBasePriceCents() { return basePriceCents; }
+    public void setBasePriceCents(Long value) { basePriceCents = value; }
+    public String getOptionText() { return optionText; }
+    public void setOptionText(String value) { optionText = value; }
     private Integer quantity;
     private Long amountCents;
 

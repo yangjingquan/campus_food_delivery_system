@@ -3,7 +3,9 @@ const api = require('../../utils/api');
 const cart = require('../../utils/cart');
 const display = require('../../utils/display');
 
+const options = require('../../utils/options');
 Page({
+  ...require('../../utils/option-sheet').actions,
   data: {
     merchant: null, products: [], visibleProducts: [], categories: [], activeCategory: '全部',
     selectedItems: [], selectedCount: 0, otherModeCount: 0, selectedFoodText: '¥0.00',
@@ -46,24 +48,22 @@ Page({
     const selected = cart.read(merchant.id, fulfillmentType);
     const otherMode = fulfillmentType === 'pickup' ? 'delivery' : 'pickup';
     const otherModeCount = cart.read(merchant.id, otherMode).reduce((n, item) => n + item.quantity, 0);
-    const currentPrices = new Map(merchant.products.map(item => [item.id, item.priceCents]));
-    const pricedItems = selected.map(item => ({
-      ...item, priceCents: currentPrices.get(item.productId) ?? item.priceCents
-    }));
+    const pricedItems = cart.review(selected, merchant.products);
     const { foodCents } = cart.totals(pricedItems, 0);
     const shortfall = fulfillmentType === 'pickup' ? 0 : (merchant.minimumOrderCents || 0) - foodCents;
     const rawCategories = [...new Set(merchant.products.map(item => item.category).filter(Boolean))];
     const categories = rawCategories.length > 1 ? ['全部', ...rawCategories] : [];
     const currentCategory = categories.includes(activeCategory) ? activeCategory : '全部';
     const products = merchant.products.map(item => ({
-      ...item, priceText: display.money(item.priceCents),
+      ...item, ...options.menu(item),
       picture: display.photo(item.photoPath, item.artwork), fallback: display.illustration(item.artwork),
-      quantity: selected.find(row => row.productId === item.id)?.quantity || 0
+      quantity: cart.count(selected, item.id),
+      needsReview: pricedItems.some(line => line.productId === item.id && line.issue)
     }));
     const visibleProducts = currentCategory === '全部'
       ? products
       : products.filter(item => item.category === currentCategory);
-    const selectedItems = products.filter(item => item.quantity > 0);
+    const selectedItems = pricedItems;
     const selectedCount = selected.reduce((n, item) => n + item.quantity, 0);
     this.setData({
       products, visibleProducts, categories, activeCategory: currentCategory,
@@ -122,6 +122,10 @@ Page({
     const { merchant, fulfillmentType } = this.data;
     const product = merchant.products.find(item => item.id === id);
     if (!product || (Number(delta) > 0 && (!merchant.open || !product.availableStock))) return;
+    if (this.data.products.find(item => item.id === id)?.needsReview) {
+      this.setData({ cartDrawerOpen: true });
+      return;
+    }
     cart.add(cart.read(null, fulfillmentType), product, merchant, Number(delta), fulfillmentType);
     this.refreshCart();
   },
@@ -137,6 +141,10 @@ Page({
   checkout() {
     const { merchant, loading, selectedCount, belowMinimum, fulfillmentType } = this.data;
     if (!merchant || loading || !selectedCount || belowMinimum) return;
+    if (this.data.selectedItems.some(item => item.issue) || this.data.selectedItems.length > 50) {
+      this.setData({ cartDrawerOpen: true });
+      return wx.showToast({ title: this.data.selectedItems.length > 50 ? '单次限 50 行' : '请调整失效餐品', icon: 'none' });
+    }
     return openCheckout(merchant.id, fulfillmentType);
   }
 });

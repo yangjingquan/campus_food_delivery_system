@@ -273,7 +273,7 @@ public class RefundServiceImpl implements IRefundService {
     public Map<String, Object> detail(long userId, String refundId) {
         ownedRefund(userId, refundId, false);
         Map<String, Object> result = publicDetail(refundId);
-        result.put("events", refundMapper.listEventsByRefundId(refundId));
+        result.put("lines", orderItemMapper.detailLines(String.valueOf(result.get("orderId"))));
         return result;
     }
 

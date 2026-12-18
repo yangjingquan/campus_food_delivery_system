@@ -3,9 +3,12 @@ const api = require('../../../utils/merchant/api');
 const ui = require('../../utils/ui');
 const { choosePhoto } = require('../../utils/photo');
 
+const optionEditor = require('../../utils/product-options');
+
 register({
+  ...optionEditor.editor,
   data: {
-    loading: true, categories: [], categoryIndex: 0,
+    loading: true, groups: [], categories: [], categoryIndex: 0,
     form: { name: '', category: '', description: '', stock: '', price: '', available: true }
   },
   onLoad(options) {
@@ -30,7 +33,7 @@ register({
       if (!item) throw new Error('商品不存在');
       this.previousStock = item.stock;
       this.setData({
-        id: this.id,
+        id: this.id, groups: optionEditor.draft(item.optionGroups),
         categories,
         categoryIndex: Math.max(0, categories.indexOf(item.category)),
         form: {
@@ -82,6 +85,7 @@ register({
       if (!/^\d{1,7}$/.test(stock)) throw new Error('库存须为非负整数');
       if (!this.id && !this.image) throw new Error('请上传一张商品图片');
       const body = {
+        optionGroups: optionEditor.serialize(this.data.groups), editVersion: this.data.form.editVersion || 0,
         name, category, description, stock: Number(stock), priceCents: ui.cents(price), available
       };
       if (this.image) body.image = this.image;

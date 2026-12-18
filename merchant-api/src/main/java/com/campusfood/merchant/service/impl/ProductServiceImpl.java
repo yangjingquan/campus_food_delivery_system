@@ -1,6 +1,7 @@
 package com.campusfood.merchant.service.impl;
 
 import com.campusfood.domain.DisplayOrder;
+import com.campusfood.domain.ProductOptions;
 import com.campusfood.merchant.common.utils.Inputs;
 import com.campusfood.merchant.domain.MerchantProduct;
 import com.campusfood.merchant.domain.MerchantStockEvent;
@@ -40,7 +41,15 @@ public class ProductServiceImpl implements IProductService {
 
     @Override
     public List<Map<String, Object>> list(String merchant) {
-        return productMapper.listMerchantProducts(merchant);
+        return withOptions(productMapper.listMerchantProducts(merchant));
+    }
+
+    private List<Map<String, Object>> withOptions(List<Map<String, Object>> rows) {
+        return rows.stream().map(row -> {
+            Map<String, Object> result = new LinkedHashMap<>(row);
+            result.put("optionGroups", ProductOptions.read(row.get("optionGroups")));
+            return result;
+        }).toList();
     }
 
     @Override
@@ -136,7 +145,7 @@ public class ProductServiceImpl implements IProductService {
         Long total = productMapper.countAdminCatalog(pattern, storeId, status);
         List<Map<String, Object>> rows = productMapper.listAdminCatalog(pattern, storeId, status,
                 pageSize, (long) (page - 1) * pageSize);
-        return Map.of("rows", rows, "total", total == null ? 0 : total, "page", page, "pageSize", pageSize);
+        return Map.of("rows", withOptions(rows), "total", total == null ? 0 : total, "page", page, "pageSize", pageSize);
     }
 
     /** 管理员查看商品原图，只读取商户服务保存的商品图片。 */
@@ -189,6 +198,7 @@ public class ProductServiceImpl implements IProductService {
         boolean available = Inputs.flag(body, "available", "上下架状态");
         UploadedPhoto photo = UploadedPhoto.from(body, "商品图片");
         category = categories.requireForProduct(category);
+        Object previousGroups = null;
         int previous = 0;
         if (id == null) {
             if (photo == null) throw Inputs.invalid("请上传一张商品图片");
@@ -207,6 +217,11 @@ public class ProductServiceImpl implements IProductService {
             merchantProductMapper.insert(product);
         } else {
             Map<String, Object> product = requireProduct(merchant, id, true);
+            previousGroups = product.get("optionGroups");
+            if ((body.containsKey("optionGroups") || body.containsKey("editVersion"))
+                    && !String.valueOf(product.getOrDefault("editVersion", 0)).equals(String.valueOf(body.get("editVersion")))) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "商品配置已变化，请刷新后再编辑");
+            }
             previous = ((Number) product.get("stock")).intValue();
             int reserved = ((Number) product.get("reserved")).intValue();
             // 同一商品行也由结算预占操作锁定，手动改库存不能覆盖待支付预占。
@@ -217,6 +232,13 @@ public class ProductServiceImpl implements IProductService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "库存已变化，请刷新商品后再编辑");
             }
             productMapper.updateProduct(name, category, description, price, stock, available, displayOrder, merchant, id);
+        }
+        if (body.containsKey("optionGroups")) {
+            try {
+                productMapper.saveOptions(merchant, id, ProductOptions.save(body.get("optionGroups"), previousGroups));
+            } catch (IllegalArgumentException error) {
+                throw Inputs.invalid(error.getMessage());
+            }
         }
         if (photo != null) {
             // 商品和图片在同一事务保存，编辑未提交新图时保留原图。

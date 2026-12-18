@@ -16,9 +16,9 @@
       </view>
       <view class="receipt-lines">
         <view class="receipt-table receipt-table-head"><text>名称</text><text>单价</text><text>数量</text><text>金额</text></view>
-        <view wx:for="{{lines}}" wx:key="index" class="receipt-table">
+        <block wx:for="{{lines}}" wx:key="index"><view class="receipt-table">
           <text>{{item.name}}</text><text>{{item.unitPrice}}</text><text>{{item.quantity}}</text><text>{{item.amount}}</text>
-        </view>
+        </view><view wx:if="{{item.optionText}}" class="hint">{{item.optionText}}</view></block>
       </view>
       <view wx:if="{{!ticket.pickup}}" class="kv"><text>配送费</text><text>{{fee}}</text></view>
       <view class="kv"><text>总金额</text><text class="price">{{paid}}</text></view>

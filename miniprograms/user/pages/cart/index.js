@@ -5,6 +5,7 @@ const { showDialog, dialogEvents } = require('../../utils/dialog');
 const { openCheckout } = require('../../utils/navigation');
 
 Page({
+  ...require('../../utils/option-sheet').actions,
   ...dialogEvents,
   data: {
     groups: [], checkoutCount: 0, feeText: '¥0.00', foodText: '¥0.00', totalText: '¥0.00',
@@ -32,18 +33,14 @@ Page({
     const fee = merchantId => cart.feeRule(this.merchants?.get(merchantId), this.config);
     const groups = cart.groups(items).map(group => {
       const merchant = this.merchants.get(group.merchantId);
-      const prices = new Map((merchant?.products || []).map(product => [product.id, product.priceCents]));
-      const lines = group.items.map(item => {
-        const priceCents = prices.get(item.productId) ?? item.priceCents;
-        return {
-          ...item, priceCents, priceText: display.money(priceCents),
-          picture: display.photo(item.photoPath, item.artwork), fallback: display.illustration(item.artwork)
-        };
-      });
+      const lines = cart.review(group.items, merchant?.products || []).map(item => ({
+        ...item, picture: display.photo(item.photoPath, item.artwork), fallback: display.illustration(item.artwork)
+      }));
       const { foodCents, deliveryFeeCents } = cart.totals(lines, fee);
       const shortfall = (merchant?.minimumOrderCents || 0) - foodCents;
       return {
-        ...group, items: lines, eligible: !!merchant && shortfall <= 0,
+        ...group, items: lines, needsReview: lines.some(item => item.issue),
+        eligible: !!merchant?.open && shortfall <= 0 && !lines.some(item => item.issue),
         shortfallText: shortfall > 0 ? display.money(shortfall) : '',
         feeText: display.money(deliveryFeeCents)
       };
@@ -61,15 +58,7 @@ Page({
     const { group, index } = event.currentTarget.dataset;
     this.setData({ [`groups[${group}].items[${index}].picture`]: this.data.groups[group].items[index].fallback });
   },
-  change(event) {
-    const item = cart.read().find(row => row.productId === event.currentTarget.dataset.id);
-    if (!item) return;
-    const delta = Number(event.currentTarget.dataset.delta);
-    const next = delta < 0 ? Math.max(0, item.quantity + delta) : Math.min(99, item.availableStock, item.quantity + delta);
-    cart.save(cart.read().map(row => row.productId === item.productId ? { ...row, quantity: next } : row).filter(row => row.quantity > 0));
-    this.refreshCart();
-    const tab = this.getTabBar(); if (tab) tab.refresh();
-  },
+  change(event) { this.changeLine(event); },
   clear() {
     showDialog(this, { title: '清空购物车', content: '确定移除购物车内的所有餐品吗？', cancel: true, destructive: true, confirmText: '清空' }, () => {
       cart.save([]);
@@ -79,6 +68,7 @@ Page({
   checkout() {
     if (this.data.loading || this.data.loadError || !this.data.checkoutCount) return;
     const merchantIds = this.data.groups.filter(group => group.eligible).map(group => group.merchantId);
+    if (cart.read(merchantIds).length > 50) return wx.showToast({ title: '单次最多结算 50 行餐品', icon: 'none' });
     return openCheckout(merchantIds);
   },
   openStore(event) { wx.navigateTo({ url: `/pages/store/index?id=${event.currentTarget.dataset.id}` }); },

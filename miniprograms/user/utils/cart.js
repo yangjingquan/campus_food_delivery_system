@@ -1,3 +1,5 @@
+const options = require('./options');
+
 // 两种取餐方式各用一份购物篮，首单自取不会带上已有外卖餐品。
 function storageKey(mode) { return mode === 'pickup' ? 'pickupCart' : 'shoppingCart'; }
 function read(merchantScope, mode) {
@@ -23,22 +25,45 @@ function totals(items, feeForMerchant) {
 function feeRule(merchant, config) {
   return merchant?.deliveryFeeRule ?? merchant?.deliveryFeeCents ?? config?.deliveryFeeRule ?? config?.deliveryFeeCents ?? 0;
 }
-function add(items, product, merchant, delta = 1, mode) {
-  const cart = [...items];
-  const current = cart.find(item => item.productId === product.id);
+function count(items, id) {
+  return items.reduce((n, item) => item.productId === id ? n + item.quantity : n, 0);
+}
+
+function review(items, products) {
+  const catalog = new Map(products.map(p => [p.id, p]));
+  return items.map(item => options.review(item, catalog.get(item.productId), count(items, item.productId)));
+}
+
+function change(items, row, delta, product, mode) {
+  const remaining = Math.min(99, product?.availableStock || 0) - count(items, row.productId);
+  const next = row.quantity + (delta > 0 ? Math.max(0, Math.min(delta, remaining)) : delta);
+  return save(items.map(item => item === row ? { ...item, quantity: next } : item).filter(item => item.quantity > 0), mode);
+}
+
+function add(items, product, merchant, delta = 1, mode, choices = [], editing) {
+  const rest = items.filter(item => item !== editing);
+  const current = rest.find(item => item.productId === product.id && item.merchantId === merchant.id
+    && options.identity(item.choices) === options.identity(choices));
+  const room = Math.min(99, product.availableStock) - count(rest, product.id);
+  if (editing && room < delta) throw new Error('库存不足或超过 99 份，请先减量');
   if (current) {
-    current.quantity = delta < 0
-      ? Math.max(0, current.quantity + delta)
-      : Math.max(current.quantity, Math.min(99, product.availableStock, current.quantity + delta));
+    if (delta > 0 && options.review(current, product, count(rest, product.id)).issue) {
+      throw new Error('已有组合失效，请先在购物车重选');
+    }
+    return change(rest, current, delta, product, mode);
   }
-  else if (delta > 0 && product.availableStock > 0) cart.push({
+  if (delta <= 0 || room <= 0) return items;
+  const quote = options.quote(product, choices.map(c => c.id));
+  if (quote.issue) throw new Error(quote.issue);
+  rest.push({
     productId: product.id, merchantId: merchant.id, merchantName: merchant.name,
-    name: product.name, description: product.description, priceCents: product.priceCents,
-    quantity: Math.min(99, delta, product.availableStock), availableStock: product.availableStock,
-    lineKey: `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
+    name: product.name, description: product.description, priceCents: quote.priceCents, choices: quote.choices,
+    quantity: Math.min(room, delta), availableStock: product.availableStock,
+    lineKey: editing?.lineKey && options.identity(editing.choices) === options.identity(choices)
+      ? editing.lineKey : Date.now() + '_' + Math.random().toString(36).slice(2, 10),
     artwork: product.artwork, color: product.color, photoPath: product.photoPath
   });
-  return save(cart.filter(item => item.quantity > 0), mode);
+  return save(rest, mode);
 }
 function groups(items) {
   const result = new Map();
@@ -48,4 +73,4 @@ function groups(items) {
   });
   return [...result.values()];
 }
-module.exports = { read, save, totals, feeRule, add, groups };
+module.exports = { read, save, totals, feeRule, add, groups, count, review, change };

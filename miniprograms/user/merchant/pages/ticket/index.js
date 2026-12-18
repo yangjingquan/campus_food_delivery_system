@@ -80,7 +80,7 @@ register({
   copy() {
     const { ticket, store, fee, paid, lines } = this.data;
     const pickupCode = ticket.pickupCode ? [ticket.pickupCode] : [];
-    const items = lines.map(item => item.name + '  ' + item.unitPrice + ' × ' + item.quantity + '  ' + item.amount);
+    const items = lines.map(item => item.name + '  ' + item.unitPrice + ' × ' + item.quantity + '  ' + item.amount + (item.optionText ? '\n  ' + item.optionText : ''));
     wx.setClipboardData({
       data: [store.name, ...pickupCode, ...(ticket.pickup ? ['到店自取'] : []),
         '订单号 ' + ticket.id, '名称  单价  数量  金额', ...items, '----------------',

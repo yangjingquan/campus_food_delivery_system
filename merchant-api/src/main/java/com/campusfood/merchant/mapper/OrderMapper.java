@@ -17,6 +17,8 @@ public interface OrderMapper {
 
     Map<String, Object> findOrderDelivery(@Param("orderId") String orderId);
 
+    List<Map<String, Object>> listPageItems(@Param("ids") List<String> ids);
+
     List<Map<String, Object>> listOrderItems(@Param("orderId") String orderId);
 
     List<Map<String, Object>> listOrderAftersales(@Param("merchantId") String merchantId,

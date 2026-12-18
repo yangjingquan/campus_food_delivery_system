@@ -49,7 +49,7 @@
             </choose> AS product_photo,
             m.id AS merchant_id,m.name AS merchant_name,m.address AS merchant_address,m.business_status,
             m.minimum_order_cents,p.id AS product_id,p.name AS product_name,p.description,p.category,
-            p.price_cents,p.stock,p.reserved,p.artwork,p.color,p.available
+            p.option_groups,p.sold_count,p.price_cents,p.stock,p.reserved,p.artwork,p.color,p.available
         FROM merchant m
         LEFT JOIN merchant_product p ON p.merchant_id=m.id AND p.available=TRUE AND p.deleted_at IS NULL
         WHERE m.audit_status='APPROVED' AND m.listed AND m.deleted_at IS NULL

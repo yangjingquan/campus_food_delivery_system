@@ -1,0 +1,47 @@
+<view class="editor-section option-editor">
+  <view class="row"><view class="section">规格与增加项</view><button bindtap="previewOptions">预览</button></view>
+  <view class="hint">各组加价叠加到基础售价，免费项填 0。所有组合共用总库存。</view>
+  <view wx:for="{{groups}}" wx:for-index="g" wx:for-item="group" wx:key="key" class="oe-group">
+    <view class="row">
+      <text class="oe-title">{{group.multiple ? '增加项 · 多选' : '规格 · 必选'}}</text>
+      <button data-g="{{g}}" data-action="group" data-step="-1" disabled="{{!g || groups[g-1].multiple !== group.multiple}}" bindtap="editOptions">上移</button>
+      <button data-g="{{g}}" data-action="group" data-step="1" disabled="{{g+1 === groups.length || groups[g+1].multiple !== group.multiple}}" bindtap="editOptions">下移</button>
+      <button class="oe-remove" data-action="delete" data-g="{{g}}" bindtap="editOptions">删组</button>
+    </view>
+    <input class="field" data-g="{{g}}" data-field="name" value="{{group.name}}" placeholder="分组名称，如口味、炸串" bindinput="editField"/>
+    <view wx:for="{{group.options}}" wx:key="key" wx:for-index="i" class="oe-item">
+      <view class="row">
+        <input class="field flex" data-g="{{g}}" data-i="{{i}}" data-field="name" value="{{item.name}}" placeholder="选项名称" bindinput="editField"/>
+        <text class="hint">+ ¥</text>
+        <input class="field oe-money" aria-label="选项加价" type="digit" data-g="{{g}}" data-i="{{i}}" data-field="extra" value="{{item.extra}}" bindinput="editField"/>
+      </view>
+      <view class="row">
+        <button wx:if="{{!group.multiple}}" data-g="{{g}}" data-i="{{i}}" data-action="default" bindtap="editOptions">{{item.preferred ? '● 默认' : '设默认'}}</button>
+        <button data-g="{{g}}" data-i="{{i}}" data-action="sold" class="{{item.soldOut ? 'oe-remove' : ''}}" bindtap="editOptions">{{item.soldOut ? '恢复供应' : '设售罄'}}</button>
+        <button data-g="{{g}}" data-i="{{i}}" data-action="move" data-step="-1" disabled="{{!i}}" bindtap="editOptions">上移</button>
+        <button data-g="{{g}}" data-i="{{i}}" data-action="move" data-step="1" disabled="{{i+1 === group.options.length}}" bindtap="editOptions">下移</button>
+        <button class="oe-remove" data-g="{{g}}" data-i="{{i}}" data-action="remove" disabled="{{group.options.length === 1}}" bindtap="editOptions">删除</button>
+      </view>
+    </view>
+    <button data-g="{{g}}" data-action="add" bindtap="editOptions">＋ 添加选项</button>
+  </view>
+  <view class="row">
+    <button data-type="spec" bindtap="addGroup">＋ 规格组</button>
+    <button data-type="extra" bindtap="addGroup">＋ 增加项组</button>
+    <button bindtap="loadSources">从本店复制</button>
+  </view>
+  <view wx:if="{{copying}}" class="oe-group">
+    <input value="{{keyword}}" bindinput="filterSources" class="field" placeholder="搜索本店其他餐品"/>
+    <scroll-view scroll-y class="oe-sources">
+      <view wx:if="{{!sources.length}}" class="hint">暂无可复制的配置</view>
+      <button wx:for="{{sources}}" wx:key="id" data-index="{{index}}" bindtap="showSource">{{item.name}}</button>
+    </scroll-view>
+    <view wx:if="{{source}}" class="oe-title">{{source.name}}</view>
+    <view wx:for="{{source.groups}}" wx:key="key">
+      <view>{{item.name}} · {{item.multiple ? '多选' : '单选'}}</view>
+      <view wx:for="{{item.options}}" wx:key="key" class="hint">{{item.name}} +¥{{item.extra}} {{item.preferred ? '默认' : ''}} {{item.soldOut ? '已售罄' : ''}}</view>
+    </view>
+    <view class="row"><button bindtap="cancelCopy">取消</button><button wx:if="{{source}}" bindtap="copyOptions">复制并替换</button></view>
+  </view>
+  <view wx:if="{{formError}}" class="notice error" aria-live="polite">{{formError}}</view>
+</view>

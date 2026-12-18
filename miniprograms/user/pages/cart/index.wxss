@@ -1,4 +1,5 @@
 @import "../../styles/base.wxss";
+@import "../../styles/option-sheet.wxss";
 .cart-page button.clear-cart { min-width: 72px; background: #f6f6f1; }
 .cart-page button.merchant-link {
   display: flex;

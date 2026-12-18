@@ -1,4 +1,16 @@
 @import "../../styles/base.wxss";
+@import "../../../styles/option-sheet.wxss";
+.option-editor .oe-group { background: #f5f8f6; border-radius: 12px; margin: 12px 0; padding: 10px; }
+.option-editor .row { gap: 6px; flex-wrap: wrap; }
+.option-editor .oe-title { font-weight: 650; }
+.option-editor .oe-item { margin-top: 12px; border-bottom: 1px solid var(--line); }
+.option-editor .oe-money { width: 84px; }
+.option-editor button { color: #147044; background: transparent; font-size: 13px; padding: 0 3px; width: auto; line-height: 38px; }
+.option-editor button.oe-remove { color: #b63e2c; }
+.option-editor .oe-sources { max-height: 180px; }
+.option-editor .oe-sources button { display: block; }
+.option-editor button[disabled] { color: #7c817c; }
+
 .editor-sheet {
   padding: 0 14px;
   border: 1px solid var(--line);

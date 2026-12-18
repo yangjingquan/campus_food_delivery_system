@@ -23,7 +23,24 @@ export interface MerchantPrinter {
   pkeySet: boolean
 }
 
+export interface OptionGroup {
+  name: string
+  multiple: boolean
+  options: { id: string; name: string; extraCents: number; preferred: boolean; soldOut: boolean }[]
+}
+
+export interface OrderLine {
+  name: string
+  optionText?: string
+  basePriceCents?: number
+  quantity: number
+  priceCents: number
+  amountCents: number
+}
+
 export interface ProductWrite {
+  editVersion: number
+  optionGroups: OptionGroup[]
   merchantId: string
   name: string
   category: string
@@ -172,8 +189,8 @@ export const adminApi = {
   },
   async settlementSnapshots(id: string) {
     type Row = Omit<SettlementSnapshot, 'rules'> & { ruleDetails: string }
-    const { rows } = await unwrap<{ rows: Row[] }>(http.get(`/orders/${encodeURIComponent(id)}/settlement-snapshots`))
-    return rows.map(({ ruleDetails, ...row }) => ({ ...row, rules: JSON.parse(ruleDetails) as Pricing }))
+    const { rows, lines } = await unwrap<{ rows: Row[]; lines?: OrderLine[] }>(http.get(`/orders/${encodeURIComponent(id)}/settlement-snapshots`))
+    return { lines: lines || [], snapshots: rows.map(({ ruleDetails, ...row }) => ({ ...row, rules: JSON.parse(ruleDetails) as Pricing })) }
   },
   merchantPhoto(id: string, signal?: AbortSignal) {
     return unwrap<Blob>(http.get(`/merchants/${encodeURIComponent(id)}/photo`, { responseType: 'blob', signal }))

@@ -1,5 +1,6 @@
 <view class="page dock-page cart-page">
   <include src="../../templates/load-state.wxml"/>
+  <include src="../../templates/option-sheet.wxml"/>
   <block wx:if="{{!loading && !loadError && cartCount}}">
     <view class="row">
       <view><view class="h2">想吃的，都在这里</view><view class="small">共 {{groups.length}} 家商户 · {{cartCount}} 份餐品</view></view>
@@ -8,26 +9,30 @@
     <view class="section">
       <view wx:for="{{groups}}" wx:for-index="groupIndex" wx:key="merchantId" class="card">
         <button class="merchant-link" data-id="{{item.merchantId}}" bindtap="openStore">{{item.merchantName}} ›</button>
-        <view wx:for="{{item.items}}" wx:for-item="food" wx:key="productId" class="foodline">
+        <view wx:for="{{item.items}}" wx:for-item="food" wx:key="lineKey" class="foodline">
           <view class="thumb">
             <image src="{{food.picture}}" mode="aspectFill" data-group="{{groupIndex}}" data-index="{{index}}" binderror="imageError" aria-hidden="true"/>
           </view>
           <view class="info">
             <view class="h3">{{food.name}}</view>
+            <view wx:if="{{food.optionText}}" class="os-details">{{food.optionText}}</view>
+            <view wx:if="{{food.issue || food.priceChange}}" class="os-details os-warning">{{food.issue || food.priceChange}}</view>
+            <button wx:if="{{food.configurable}}" class="os-edit" data-id="{{food.productId}}" data-key="{{food.lineKey}}" data-edit="1" bindtap="chooseOptions">重选</button>
+            <button class="os-edit" data-key="{{food.lineKey}}" data-id="{{food.productId}}" data-remove="1" bindtap="changeLine">移除</button>
             <view class="row food-price-row">
-              <view class="price">{{food.priceText}}</view>
+              <view class="price">{{food.priceText}}<view class="small" wx:if="{{food.quantity > 1}}">小计 {{food.amountText}}</view></view>
               <view class="stepper">
-                <button data-id="{{food.productId}}" data-delta="-1" aria-label="减少一份" bindtap="change">−</button>
+                <button data-key="{{food.lineKey}}" data-id="{{food.productId}}" data-delta="-1" aria-label="减少一份" bindtap="change">−</button>
                 <text class="cart-quantity">{{food.quantity}}</text>
-                <button data-id="{{food.productId}}" data-delta="1" aria-label="增加一份"
-                  disabled="{{food.quantity >= food.availableStock || food.quantity >= 99}}" bindtap="change">＋</button>
+                <button data-key="{{food.lineKey}}" data-id="{{food.productId}}" data-delta="1" aria-label="增加一份"
+                  disabled="{{!food.canAdd}}" bindtap="change">＋</button>
               </view>
             </view>
           </view>
         </view>
         <view wx:if="{{item.eligible}}" class="row split"><text class="small">本商户配送费</text><text>{{item.feeText}}</text></view>
         <view wx:else class="split small cart-excluded">
-          {{item.shortfallText ? '还差 ' + item.shortfallText + ' 起送，暂不参与结算' : '店铺暂不可用，暂不参与结算'}}
+          {{item.needsReview ? '请先调整本店失效餐品，暂不参与结算' : item.shortfallText ? '还差 ' + item.shortfallText + ' 起送，暂不参与结算' : '店铺暂不可用，暂不参与结算'}}
         </view>
       </view>
     </view>

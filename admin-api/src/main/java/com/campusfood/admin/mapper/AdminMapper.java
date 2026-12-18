@@ -12,6 +12,13 @@ import org.apache.ibatis.annotations.Param;
 /** 管理员、角色分配及入驻审核的数据访问接口。 */
 @Mapper
 public interface AdminMapper extends BaseMapper<AdminUser> {
+    @org.apache.ibatis.annotations.Select("""
+        SELECT name_snapshot AS name, base_price_cents AS basePriceCents, option_text AS optionText,
+               quantity, price_cents AS priceCents, amount_cents AS amountCents
+        FROM user_order_item WHERE order_id=#{id} ORDER BY id
+        """)
+    List<Map<String, Object>> orderLines(@Param("id") String id);
+
     default Integer countUsersByUsername(String username) {
         return Math.toIntExact(selectCount(Wrappers.<AdminUser>lambdaQuery().eq(AdminUser::getUsername, username)));
     }

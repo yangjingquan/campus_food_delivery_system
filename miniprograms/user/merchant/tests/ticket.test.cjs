@@ -39,7 +39,7 @@ function pageFor(printing, extra = {}) {
         action: async (page, work) => work()
       };
     },
-    wx: { getStorageSync() { return ''; }, setStorageSync() {}, removeStorageSync() {}, showToast() {} },
+    wx: { setClipboardData({ data }) { calls.push(data); }, getStorageSync() { return ''; }, setStorageSync() {}, removeStorageSync() {}, showToast() {} },
     clearTimeout, setTimeout
   });
   const page = {
@@ -49,6 +49,16 @@ function pageFor(printing, extra = {}) {
   page.onLoad({ id: 'order-1' });
   return { page, calls, printRequests };
 }
+
+test('复制小票逐行保留同一餐品的不同口味和加价', async () => {
+  const { page, calls } = pageFor(undefined, { lines: [
+    { name: '麻辣烫', optionText: '口味：微辣 · 炸串：菜卷(+¥2.00)', priceCents: 1600, quantity: 2, amountCents: 3200 },
+    { name: '麻辣烫', optionText: '口味：清汤', priceCents: 1400, quantity: 1, amountCents: 1400 }
+  ] });
+  await page.refresh();
+  page.copy();
+  assert.match(calls.at(-1), /¥32\.00\n  口味：微辣 · 炸串：菜卷\(\+¥2\.00\)\n麻辣烫.*¥14\.00\n  口味：清汤/);
+});
 
 test('旧版接口缺少 printing 时可预览小票，并明确提示更新打印服务', async () => {
   const { page, calls } = pageFor(undefined);

@@ -46,16 +46,10 @@ Page({
         merchants.set(merchant.id, merchant);
         for (const product of merchant.products) latest.set(product.id, { product, merchant });
       }
-      this.items = cart.read(this.merchantScope, mode).map(item => {
-        const entry = latest.get(item.productId);
-        const unavailable = !entry || !entry.merchant.open || entry.product.availableStock < item.quantity;
-        return {
-          ...item, unavailable,
-          priceCents: entry?.product.priceCents ?? item.priceCents,
-          name: entry?.product.name ?? item.name,
-          photoPath: entry?.product.photoPath ?? item.photoPath
-        };
-      });
+      const basket = cart.read(this.merchantScope, mode);
+      this.items = cart.review(basket, Array.from(latest.values(), entry => entry.product)).map(item => ({
+        ...item, unavailable: item.unavailable || !merchants.get(item.merchantId)?.open
+      }));
       const fee = merchantId => this.data.pickup ? 0 : cart.feeRule(merchants.get(merchantId), config);
       const totals = cart.totals(this.items, fee);
       const groups = cart.groups(this.items).map(group => {
@@ -129,7 +123,10 @@ Page({
     const { pickup, address } = this.data;
     if (!pickup && !address) return this.chooseAddress();
     if (!pickup && !hasCoordinates(address)) return this.completeAddress();
-    const items = (this.items || []).map(({ productId, quantity }) => ({ productId, quantity }));
+    const items = (this.items || []).map(({ productId, quantity, choices, priceCents, hasQuote }) => ({
+      productId, quantity, ...(hasQuote ? { choices, expectedUnitCents: priceCents } : {})
+    }));
+    if (items.length > 50) return this.setData({ submitError: '每次最多结算 50 行餐品，请返回购物车调整' });
     if (!items.length) return;
     this.setData({ submitting: true, submitError: '' });
 

@@ -28,6 +28,7 @@ Page({
         ...event, key: index, timeText: time(event.createdAt)
       }));
       this.setData({
+        lines: (data.lines || []).map(line => ({ ...line, amount: money(line.amountCents) })),
         item: data, events, photoPath: '', photoError: false, loading: false,
         amountText: money(data.amountCents),
         deliveryRefundText: data.deliveryRefundCents ? money(data.deliveryRefundCents) : '',

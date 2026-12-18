@@ -30,7 +30,7 @@
     </view>
     <view class="card">
       <view class="section">餐品与费用</view>
-      <view wx:for="{{lines}}" wx:key="index" class="kv"><text>{{item.name}} × {{item.quantity}}</text><text>{{item.amount}}</text></view>
+      <view wx:for="{{lines}}" wx:key="index" class="kv"><view class="flex">{{item.name}} × {{item.quantity}}<view wx:if="{{item.optionText}}" class="hint">{{item.optionText}}</view></view><text>{{item.amount}}</text></view>
       <view class="kv fee-start"><text>餐品小计</text><text>{{amounts.food}}</text></view>
       <view wx:if="{{order.fulfillmentType !== 'pickup'}}" class="kv"><text>配送费</text><text>{{amounts.delivery}}</text></view>
       <view class="kv"><text>实付</text><text class="price">{{amounts.paid}}</text></view>

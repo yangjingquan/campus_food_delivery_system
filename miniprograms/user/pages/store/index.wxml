@@ -1,5 +1,6 @@
 <view class="page dock-page store-page">
   <include src="../../templates/load-state.wxml"/>
+  <include src="../../templates/option-sheet.wxml"/>
   <block wx:if="{{merchant && !loading}}">
     <view class="row">
       <view class="info">
@@ -48,9 +49,12 @@
           <view class="row food-price-row">
             <view class="product-pricing">
               <view class="price">{{item.priceText}}</view>
-              <view wx:if="{{item.availableStock}}" class="small">剩余 {{item.availableStock}} 份</view>
+              <view wx:if="{{item.availableStock && !item.soldOut}}" class="small">剩余 {{item.availableStock}} 份</view>
             </view>
-            <view wx:if="{{item.quantity || (merchant.open && item.availableStock)}}" class="stepper">
+            <button wx:if="{{item.needsReview}}" class="os-choose" bindtap="toggleCartDrawer">调整已选</button>
+            <button wx:elif="{{item.configurable && merchant.open && item.availableStock && !item.soldOut}}" class="os-choose"
+              data-id="{{item.id}}" disabled="{{item.quantity >= item.availableStock || item.quantity >= 99}}" bindtap="chooseOptions">选规格{{item.quantity ? ' · ' + item.quantity : ''}}</button>
+            <view wx:elif="{{!item.configurable && (item.quantity || (merchant.open && item.availableStock))}}" class="stepper">
               <button wx:if="{{item.quantity}}" data-id="{{item.id}}" data-delta="-1" aria-label="减少一份" bindtap="change">−</button>
               <text wx:if="{{item.quantity}}">{{item.quantity}}</text>
               <button data-id="{{item.id}}" data-delta="1" disabled="{{!merchant.open || item.quantity >= item.availableStock || item.quantity >= 99}}"
@@ -73,16 +77,20 @@
           <button class="link" bindtap="clearStoreCart">清空本店</button>
         </view>
         <scroll-view scroll-y class="cart-drawer-list">
-          <view wx:for="{{selectedItems}}" wx:key="id" class="row cart-drawer-row">
+          <view wx:for="{{selectedItems}}" wx:key="lineKey" class="row cart-drawer-row">
             <view class="info">
               <view class="cart-drawer-name">{{item.name}}</view>
-              <view class="price cart-drawer-price">{{item.priceText}}</view>
+              <view wx:if="{{item.optionText}}" class="os-details">{{item.optionText}}</view>
+              <view wx:if="{{item.issue || item.priceChange}}" class="os-details os-warning">{{item.issue || item.priceChange}}</view>
+              <button wx:if="{{item.configurable}}" class="os-edit" data-id="{{item.productId}}" data-key="{{item.lineKey}}" data-edit="1" bindtap="chooseOptions">重选</button>
+              <button class="os-edit" data-key="{{item.lineKey}}" data-id="{{item.productId}}" data-remove="1" bindtap="changeLine">移除</button>
+              <view class="price cart-drawer-price">{{item.priceText}}<text wx:if="{{item.quantity > 1}}" class="small">　小计 {{item.amountText}}</text></view>
             </view>
             <view class="stepper">
-              <button data-id="{{item.id}}" data-delta="-1" aria-label="减少一份" bindtap="change">−</button>
+              <button data-key="{{item.lineKey}}" data-id="{{item.productId}}" data-delta="-1" aria-label="减少一份" bindtap="changeLine">−</button>
               <text>{{item.quantity}}</text>
-              <button data-id="{{item.id}}" data-delta="1" disabled="{{!merchant.open || item.quantity >= item.availableStock || item.quantity >= 99}}"
-                aria-label="增加一份" bindtap="change">＋</button>
+              <button data-key="{{item.lineKey}}" data-id="{{item.productId}}" data-delta="1" disabled="{{!merchant.open || !item.canAdd}}"
+                aria-label="增加一份" bindtap="changeLine">＋</button>
             </view>
           </view>
         </scroll-view>

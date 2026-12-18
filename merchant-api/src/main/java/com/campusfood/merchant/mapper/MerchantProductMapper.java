@@ -11,6 +11,7 @@ public interface MerchantProductMapper extends BaseMapper<MerchantProduct> {
     default int updateAvailability(String merchantId, String id, boolean available) {
         return update(null, Wrappers.<MerchantProduct>lambdaUpdate()
                 .set(MerchantProduct::getAvailable, available)
+                .setSql("edit_version=edit_version+1")
                 .eq(MerchantProduct::getMerchantId, merchantId)
                 .eq(MerchantProduct::getId, id));
     }

@@ -88,6 +88,7 @@ const printerForm = reactive({ sn: '', pkey: '' })
 const printerNeedsPkey = computed(() => !printerTarget.value?.saved.pkeySet || printerForm.sn.trim() !== printerTarget.value.saved.sn)
 const printerChanged = computed(() => printerForm.sn.trim() !== printerTarget.value?.saved.sn || !!printerForm.pkey)
 const snapshots = ref<SettlementSnapshot[]>([])
+const orderLines = ref<import('../api/admin').OrderLine[]>([])
 const snapshotsLoading = ref(false)
 const snapshotsError = ref('')
 let snapshotRequest = 0
@@ -433,12 +434,16 @@ async function openDetails(row: Row) {
   drawer.value = true
   const snapshot = ++snapshotRequest
   snapshots.value = []
+  orderLines.value = []
   snapshotsError.value = ''
   snapshotsLoading.value = section.value === 'orders'
   if (snapshotsLoading.value) {
     try {
       const data = await adminApi.settlementSnapshots(String(row.id))
-      if (snapshot === snapshotRequest) snapshots.value = data
+      if (snapshot === snapshotRequest) {
+        snapshots.value = data.snapshots
+        orderLines.value = data.lines
+      }
     } catch (error) {
       if (snapshot === snapshotRequest) snapshotsError.value = error instanceof Error ? error.message : '快照加载失败'
     } finally {
@@ -1153,6 +1158,13 @@ function runRowAction(row: Row) {
         <div class="detail-section"><h3>合并支付单关联</h3><div v-for="linked in relatedOrders.filter((order) => order.paymentId === activeRow?.paymentId)" :key="linked.id" class="linked-order"><strong>{{ linked.id }} · {{ linked.merchant }}</strong><span>{{ stateLabel(linked.fulfillStatus) }} · {{ money(linked.paidCents) }}</span></div></div>
         <div v-if="activeRow.intervene && auth.can('order.coordinate')" class="detail-section"><el-button type="primary" plain @click="coordinateFromDrawer">记录协调备注</el-button></div>
         <section class="detail-section" v-loading="snapshotsLoading">
+          <template v-if="orderLines.length">
+            <h3>餐品明细</h3>
+            <div v-for="(line, index) in orderLines" :key="index" class="detail-item">
+              <strong>{{ line.name }}　{{ money(line.priceCents) }} × {{ line.quantity }}　{{ money(line.amountCents) }}</strong>
+              <span v-if="line.optionText" style="white-space: normal; overflow-wrap: anywhere">基础价 {{ money(line.basePriceCents ?? line.priceCents) }} · {{ line.optionText }}</span>
+            </div>
+          </template>
           <h3>结算快照</h3>
           <p v-if="snapshotsError" role="alert">{{ snapshotsError }}</p>
           <p v-else-if="!snapshotsLoading && !snapshots.length" class="muted">暂无结算快照</p>

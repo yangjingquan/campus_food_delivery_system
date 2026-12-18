@@ -33,6 +33,9 @@ public class ReceiptFormatter {
             receipt.append(column(names.getLast(), 12)).append(column(money(item.get("priceCents")), 7))
                     .append(column(item.get("quantity").toString(), 5))
                     .append(money(item.get("amountCents"))).append("<BR>");
+            if (item.get("optionText") instanceof String options && !options.isBlank()) {
+                for (String row : wrap(text(options), 30)) receipt.append("  ").append(row).append("<BR>");
+            }
         }
         // 使用中文单位，避免部分热敏打印机将半角人民币符号打印为异常字形。
         receipt.append("--------------------------------<BR>");

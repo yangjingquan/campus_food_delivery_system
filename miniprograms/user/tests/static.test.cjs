@@ -18,8 +18,12 @@ test('WXML tap handlers resolve to page methods', () => {
   const app = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8'));
   for (const page of app.pages) {
     const stem = path.join(root, page);
-    const markup = fs.readFileSync(`${stem}.wxml`, 'utf8');
-    const source = fs.readFileSync(`${stem}.js`, 'utf8');
+    let markup = fs.readFileSync(`${stem}.wxml`, 'utf8');
+    let source = fs.readFileSync(`${stem}.js`, 'utf8');
+    if (source.includes("...require('../../utils/option-sheet').actions")) {
+      markup += fs.readFileSync(path.join(root, 'templates/option-sheet.wxml'), 'utf8');
+      source += fs.readFileSync(path.join(root, 'utils/option-sheet.js'), 'utf8');
+    }
     const handlers = [...markup.matchAll(/bindtap="([A-Za-z_$][\w$]*)"/g)].map(match => match[1]);
     for (const handler of handlers) assert.match(source, new RegExp(`(?:async\\s+)?${handler}\\s*\\(`), `${page} is missing ${handler}()`);
   }

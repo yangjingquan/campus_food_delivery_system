@@ -55,8 +55,8 @@
 
     <view class="card">
       <view class="h3">{{order.merchantName}}</view>
-      <view wx:for="{{items}}" wx:key="productId" class="row order-item">
-        <view>{{item.name}} <text class="small">× {{item.quantity}}</text></view><text class="item-amount">{{item.amountText}}</text>
+      <view wx:for="{{items}}" wx:key="id" class="row order-item">
+        <view>{{item.name}} <text class="small">× {{item.quantity}}</text><view class="small" wx:if="{{item.optionText}}">{{item.optionText}}</view></view><text class="item-amount">{{item.amountText}}</text>
       </view>
       <view class="split">
         <view class="kv"><text class="label">餐品金额</text><text>{{foodText}}</text></view>

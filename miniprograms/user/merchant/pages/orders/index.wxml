@@ -42,7 +42,12 @@
             </view>
             <text class="badge {{item.status === 'AWAITING_MERCHANT' ? 'warn' : item.status === 'CLOSED' ? 'neutral' : ''}}">{{states.label(item.status)}}</text>
           </view>
-          <view class="row top"><text class="flex">{{item.items}}</text><text class="price">{{item.amount}}</text></view>
+          <view class="row top"><view class="flex" wx:if="{{item.lines.length}}">
+            <view wx:for="{{item.lines}}" wx:for-item="line" wx:key="index">
+              <view>{{line.name}} × {{line.quantity}}</view>
+              <view wx:if="{{line.optionText}}" class="hint">{{line.optionText}}</view>
+            </view>
+          </view><text wx:else class="flex">{{item.items}}</text><text class="price">{{item.amount}}</text></view>
           <view wx:if="{{item.remark}}" class="notice info order-remark-chip">顾客备注：{{item.remark}}</view>
           <view class="hint">{{item.time}}{{item.tableware ? ' · ' + item.tableware : ''}}</view>
           <view wx:if="{{item.status === 'AWAITING_MERCHANT'}}" class="hint deadline">{{item.acceptExpired ? '已过接单时限' : '接单截止 ' + item.deadline}}</view>

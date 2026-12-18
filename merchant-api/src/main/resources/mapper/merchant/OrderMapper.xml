@@ -57,8 +57,15 @@
         FROM user_order_detail WHERE order_id=#{orderId}
     </select>
 
+    <select id="listPageItems" resultType="java.util.LinkedHashMap">
+        SELECT order_id AS orderId,name_snapshot AS name,quantity,option_text AS optionText
+        FROM user_order_item WHERE order_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY id
+    </select>
+
     <select id="listOrderItems" resultType="java.util.LinkedHashMap">
-        SELECT name_snapshot AS name,quantity,price_cents AS priceCents,amount_cents AS amountCents
+        SELECT name_snapshot AS name,option_text AS optionText,base_price_cents AS basePriceCents,quantity,price_cents AS priceCents,amount_cents AS amountCents
         FROM user_order_item WHERE order_id=#{orderId} ORDER BY id
     </select>
 

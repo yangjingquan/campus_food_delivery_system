@@ -41,7 +41,15 @@ public class OrderServiceImpl implements IOrderService {
         long offset = (long) Math.max(0, page) * ORDER_PAGE_SIZE;
         var rows = orderMapper.listOrders(merchant, status, term, ORDER_PAGE_SIZE + 1, offset);
         var counts = orderMapper.countOrderBadges(System.currentTimeMillis(), merchant);
-        return Map.of("rows", rows.subList(0, Math.min(rows.size(), ORDER_PAGE_SIZE)),
+        // 批量读取当页明细，避免接单列表依赖长度受限的订单摘要。
+        var visible = rows.stream().limit(ORDER_PAGE_SIZE).map(LinkedHashMap::new).toList();
+        if (!visible.isEmpty()) {
+            var ids = visible.stream().map(row -> row.get("id").toString()).toList();
+            var lines = orderMapper.listPageItems(ids).stream()
+                    .collect(java.util.stream.Collectors.groupingBy(line -> line.get("orderId")));
+            visible.forEach(row -> row.put("lines", lines.getOrDefault(row.get("id"), List.of())));
+        }
+        return Map.of("rows", visible,
                 "hasMore", rows.size() > ORDER_PAGE_SIZE, "counts", counts);
     }
 

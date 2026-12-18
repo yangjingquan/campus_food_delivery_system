@@ -11,6 +11,10 @@
     <view wx:if="{{item.platformIntervened}}" class="hint">平台已收到介入申请，渠道结果仍会更新。</view>
     <view class="card">
       <view class="h3">本次申请</view>
+      <view wx:for="{{lines}}" wx:for-item="line" wx:key="id" class="split">
+        <view>{{line.nameSnapshot}} × {{line.quantity}}　{{line.amount}}</view>
+        <view class="small" wx:if="{{line.optionText}}">{{line.optionText}}</view>
+      </view>
       <view class="kv"><text class="label">售后单号</text><text selectable>{{item.id}}</text></view>
       <view class="kv"><text class="label">退款金额</text><text>{{amountText}}</text></view>
       <view wx:if="{{deliveryRefundText}}" class="kv"><text class="label">含退回配送费</text><text>{{deliveryRefundText}}</text></view>

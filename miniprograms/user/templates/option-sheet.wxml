@@ -1,0 +1,36 @@
+<view wx:if="{{optionSheet}}" class="os-mask" bindtap="closeOptions" catchtouchmove="holdOptions">
+  <view class="os-panel" catchtap="holdOptions">
+    <view class="os-head">
+      <image wx:if="{{optionSheet.picture}}" class="os-photo" mode="aspectFill" src="{{optionSheet.picture}}"/>
+      <view class="os-title">{{optionSheet.product.name}}
+        <view class="os-meta">{{optionSheet.preview ? '效果预览 · ' + optionSheet.product.menuPrice : '已售 ' + (optionSheet.product.soldCount || 0) + ' 份'}}</view>
+      </view>
+      <button aria-label="关闭" class="os-close" bindtap="closeOptions">×</button>
+    </view>
+    <scroll-view scroll-y class="os-scroll">
+      <view wx:for="{{optionSheet.groups}}" wx:key="name" class="os-group">
+        <view class="os-label">{{item.name}} <text class="os-meta">{{item.multiple ? '可选 · 多选' : '必选 · 单选'}}</text></view>
+        <view class="os-options">
+          <button wx:for="{{item.options}}" wx:for-item="opt" wx:key="id" class="os-chip {{opt.active ? 'os-on' : ''}}"
+            disabled="{{opt.soldOut}}" data-id="{{opt.id}}" bindtap="selectOption" aria-pressed="{{opt.active}}">
+            {{opt.active ? '✓ ' : ''}}{{opt.name}} <text wx:if="{{opt.label || opt.soldOut}}">{{opt.soldOut ? '售罄' : opt.label}}</text>
+          </button>
+        </view>
+      </view>
+      <view wx:if="{{!optionSheet.groups.length}}" class="os-group">当前为普通餐品，无需选择。</view>
+    </scroll-view>
+    <scroll-view scroll-y class="os-summary">
+      <view wx:if="{{optionSheet.warning}}" class="os-warning">{{optionSheet.warning}}</view>
+      <view>{{optionSheet.optionText || '未选增加项'}}{{optionSheet.issue ? '　' + optionSheet.issue : ''}}</view>
+    </scroll-view>
+    <view class="os-foot">
+      <view><view class="os-price">{{optionSheet.total}}</view>
+        <view wx:if="{{optionSheet.quantity > 1}}" class="os-meta">{{optionSheet.unit}} × {{optionSheet.quantity}} 份</view>
+      </view>
+      <button wx:if="{{optionSheet.preview}}" class="os-submit" bindtap="closeOptions">结束预览</button>
+      <button wx:else class="os-submit" bindtap="saveOptions" loading="{{checkingOptions}}" disabled="{{checkingOptions || optionSheet.issue}}">
+        {{optionSheet.editing ? '确认修改 ' + optionSheet.quantity + ' 份' : '＋ 加入购物车'}}
+      </button>
+    </view>
+  </view>
+</view>

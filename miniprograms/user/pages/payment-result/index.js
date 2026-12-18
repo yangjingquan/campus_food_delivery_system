@@ -48,9 +48,10 @@ Page({
     const snapshot = wx.getStorageSync(key);
     if (snapshot?.userId !== userId) return;
     // 只减去该笔支付对应的数量，保留付款前后新加入的餐品。
-    const paid = new Map(snapshot.items.map(item => [item.productId, item]));
+    const keyOf = item => item.productId + '/' + (item.lineKey || '');
+    const paid = new Map(snapshot.items.map(item => [keyOf(item), item]));
     const remaining = cart.read(null, snapshot.fulfillmentType).map(item => {
-      const purchased = paid.get(item.productId);
+      const purchased = paid.get(keyOf(item));
       if (!purchased || (purchased.lineKey || '') !== (item.lineKey || '')) return item;
       return { ...item, quantity: Math.max(0, item.quantity - purchased.quantity) };
     });

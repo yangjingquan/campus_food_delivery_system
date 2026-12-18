@@ -37,6 +37,8 @@ public interface ProductMapper {
             @Param("displayOrder") Integer displayOrder, @Param("merchantId") String merchantId,
             @Param("id") String id);
 
+    int saveOptions(@Param("merchantId") String merchantId, @Param("id") String id, @Param("groups") String groups);
+
     int upsertProductPhoto(@Param("productId") String productId, @Param("imageData") byte[] imageData,
             @Param("mediaType") String mediaType);
 

@@ -263,7 +263,7 @@ public class AdminServiceImpl implements IAdminService {
     @Override
     public Map<String, Object> settlementSnapshots(String id, String authHeader) {
         authorization.require(actor(authHeader), "order.view");
-        return Map.of("rows", pricing.snapshots(id));
+        return Map.of("rows", pricing.snapshots(id), "lines", db.orderLines(id));
     }
 
     @Override

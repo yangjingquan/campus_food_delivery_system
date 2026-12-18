@@ -2,7 +2,8 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { ElImage, ElMessage, ElMessageBox, ElUpload, type UploadInstance, type UploadProps } from 'element-plus'
 import { Search, Picture, Upload } from '@element-plus/icons-vue'
-import { adminApi, type FoodCategory } from '../api/admin'
+import ProductOptions from '../components/ProductOptions.vue'
+import { adminApi, type FoodCategory, type OptionGroup } from '../api/admin'
 import ListPagination from '../components/ListPagination.vue'
 import RowDragHandle from '../components/RowDragHandle.vue'
 import { useRowReorder } from '../domain/useRowReorder'
@@ -12,6 +13,8 @@ import { money } from '../domain/rules'
 import { useAuthStore } from '../stores/auth'
 
 interface ProductRow {
+  editVersion: number
+  optionGroups: OptionGroup[]
   id: string
   merchantId: string
   merchantName: string
@@ -43,11 +46,14 @@ const page = ref(1)
 const pageSize = ref(20)
 const total = ref(0)
 let productRequest = 0
+const viewGroups = ref<OptionGroup[]>([])
+const showGroups = ref(false)
 const photoOpen = ref(false)
 const photoLoading = ref(false)
 const photoUrl = ref('')
 const photoTitle = ref('')
 let photoRequest = 0
+const optionEditor = ref<InstanceType<typeof ProductOptions>>()
 const editorOpen = ref(false)
 const editing = ref<ProductRow | null>(null)
 const saving = ref(false)
@@ -162,6 +168,7 @@ async function saveProduct() {
     const editedId = editing.value?.id
     await adminApi.saveProduct({
       merchantId: form.merchantId, name: form.name.trim(), category: form.category, description: form.description.trim(),
+      optionGroups: optionEditor.value!.read(), editVersion: editing.value?.editVersion ?? 0,
       priceCents, stock, previousStock: editing.value?.stock ?? 0, image,
     }, editedId)
     if (editedId && image) photoRevisions[editedId] = (photoRevisions[editedId] ?? 0) + 1
@@ -312,6 +319,9 @@ onUnmounted(() => {
             <span v-else class="product-thumb product-thumb-empty"><el-icon><Picture /></el-icon></span>
             <div class="product-cell-copy">
               <strong>{{ scope.row.name }}</strong>
+              <el-button v-if="scope.row.optionGroups?.length" link type="primary" @click="viewGroups = scope.row.optionGroups; showGroups = true">
+                查看 {{ scope.row.optionGroups.length }} 个分组
+              </el-button>
               <span>{{ scope.row.description || '暂无商品描述' }}</span>
             </div>
           </div>
@@ -355,7 +365,13 @@ onUnmounted(() => {
     <ListPagination v-model:page="page" v-model:page-size="pageSize" :total="total" :disabled="loading || productOrderSaving" jumper />
   </section>
 
-  <el-dialog v-model="editorOpen" :title="editing ? '编辑商品' : '新增商品'" width="min(540px, 94vw)"
+  <el-dialog v-model="showGroups" title="规格与增加项" width="min(480px, 94vw)">
+    <section v-for="group in viewGroups" :key="group.name">
+      <h3>{{ group.name }} · {{ group.multiple ? '可选多选' : '必选单选' }}</h3>
+      <p v-for="o in group.options" :key="o.id">{{ o.name }} +{{ money(o.extraCents) }} {{ o.preferred ? '默认' : '' }} {{ o.soldOut ? '已售罄' : '' }}</p>
+    </section>
+  </el-dialog>
+  <el-dialog v-model="editorOpen" :title="editing ? '编辑商品' : '新增商品'" destroy-on-close width="min(680px, 94vw)"
     :close-on-click-modal="!saving" :close-on-press-escape="!saving" :show-close="!saving"
     @closed="clearSelectedImage">
     <el-form label-position="top" :disabled="saving" @submit.prevent="saveProduct">
@@ -371,12 +387,14 @@ onUnmounted(() => {
           <el-option v-for="category in categories" :key="category.id" :label="category.name" :value="category.name" />
         </el-select>
       </el-form-item>
-      <el-form-item label="商品价格（元）" required>
+      <el-form-item label="基础售价（元）" required>
         <el-input-number v-model="form.price" :min="0.01" :max="100000" :precision="2" :step="0.01" />
       </el-form-item>
       <el-form-item label="库存" required>
         <el-input-number v-model="form.stock" :min="editing?.reserved ?? 0" :max="1000000" :precision="0" />
       </el-form-item>
+      <ProductOptions v-if="editorOpen" ref="optionEditor" :merchant-id="form.merchantId" :product-id="editing?.id"
+        :groups="editing?.optionGroups" :base="Math.round((form.price || 0) * 100)" />
       <el-form-item label="商品描述"><el-input v-model="form.description" type="textarea" maxlength="500" /></el-form-item>
       <el-form-item label="商品图片" :required="!editing">
         <div class="product-image-field">

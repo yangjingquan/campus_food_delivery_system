@@ -20,15 +20,17 @@
     </view>
     <view wx:for="{{groups}}" wx:for-index="groupIndex" wx:key="merchantId" class="card">
       <view class="h3 group-title">{{item.merchantName}}</view>
-      <view wx:for="{{item.items}}" wx:for-item="food" wx:key="productId" class="foodline">
+      <view wx:for="{{item.items}}" wx:for-item="food" wx:key="lineKey" class="foodline">
         <view class="thumb">
           <image src="{{food.picture}}" mode="aspectFill" data-group="{{groupIndex}}" data-index="{{index}}" binderror="imageError" aria-hidden="true"/>
         </view>
         <view class="info">
           <view class="h3">{{food.name}}</view>
-          <view class="small">数量 × {{food.quantity}}</view>
+          <view wx:if="{{food.optionText}}" class="small">{{food.optionText}}</view>
+          <view wx:if="{{food.priceChange}}" class="error">{{food.priceChange}}</view>
+          <view class="small">{{food.priceText}} × {{food.quantity}}</view>
           <text class="price line-amount">{{food.amountText}}</text>
-          <view class="error" wx:if="{{food.unavailable}}">餐品或数量有变，请返回购物车调整。</view>
+          <view class="error" wx:if="{{food.unavailable}}">{{food.issue || '餐品或数量有变，请返回购物车调整。'}}</view>
         </view>
       </view>
       <view wx:if="{{!pickup}}" class="row split"><text class="small">含本店配送 {{item.feeText}}</text><text>{{item.orderText}}</text></view>

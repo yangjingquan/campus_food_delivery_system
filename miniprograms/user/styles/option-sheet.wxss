@@ -1,0 +1,22 @@
+.os-mask { position: fixed; inset: 0; z-index: 3000; background: rgba(25,28,23,.48); display: flex; align-items: flex-end; }
+.os-panel { width: 100%; background: white; color: #282c26; border-radius: 22px 22px 0 0; padding-bottom: env(safe-area-inset-bottom); max-height: 88vh; display: flex; flex-direction: column; }
+.os-head,.os-foot { display: flex; align-items: center; gap: 14px; padding: 16px; justify-content: space-between; }
+.os-photo { width: 70px; height: 70px; border-radius: 14px; flex-shrink: 0; }
+.os-title { flex: 1; font-size: 19px; font-weight: 700; max-height: 12vh; overflow-y: auto; word-break: break-all; }
+.os-meta { font-size: 12px; color: #70756f; font-weight: 400; }
+.os-panel button.os-close { margin: 0; width: 36px; height: 36px; font-size: 25px; line-height: 34px; background: #f5f6f4; border-radius: 50%; color: #6b716b; padding: 0; }
+.os-scroll { max-height: 46vh; min-height: 0; }
+.os-group { padding: 6px 16px 16px; }
+.os-label { font-weight: 650; font-size: 16px; margin-bottom: 10px; word-break: break-all; }
+.os-options { display: flex; flex-wrap: wrap; gap: 9px; }
+.os-panel button.os-chip { margin: 0; width: auto; max-width: 100%; min-height: 38px; padding: 8px 13px; border-radius: 10px; line-height: 1.4; background: #f5f5f1; border: 1px solid transparent; font-size: 14px; color: #323831; white-space: normal; word-break: break-all; }
+.os-panel button.os-chip text,.os-warning { color: #b44419; }
+.os-panel button.os-chip.os-on { background: #fff2e9; color: #ab4018; border-color: #ee692f; font-weight: 600; }
+.os-panel button[disabled] { opacity: .5; }
+.os-panel button::after { border: 0; }
+.os-summary { background: #f7f7f3; color: #5a6258; padding: 10px 16px; max-height: 12vh; overflow-y: auto; word-break: break-all; font-size: 13px; }
+.os-price { color: #c94d20; font-size: 22px; font-weight: 700; }
+.os-panel button.os-submit,.page button.os-choose { margin: 0; width: auto; color: white; background: #d65321; border-radius: 24px; padding: 12px 22px; line-height: 1.4; font-size: 16px; font-weight: 650; }
+.page button.os-choose { font-size: 14px; padding: 8px 14px; }
+.page button.os-edit { display: inline-flex; font-size: 13px; padding: 6px 12px 6px 0; color: #ac451e; }
+.os-details { font-size: 13px; color: #626961; word-break: break-all; }

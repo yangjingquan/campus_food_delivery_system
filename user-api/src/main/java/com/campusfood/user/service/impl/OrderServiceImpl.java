@@ -51,6 +51,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
+import com.campusfood.domain.ProductOptions;
+import com.campusfood.domain.ProductOptions.Choice;
 
 @Service
 public class OrderServiceImpl implements IOrderService {
@@ -59,11 +61,18 @@ public class OrderServiceImpl implements IOrderService {
     private static final int ORDER_ID_ATTEMPTS = 8;
     private static final int ORDER_PAGE_SIZE = 10;
 
-    private record RequestedLine(String productId, int quantity) {}
+    private record Combination(String productId, List<Choice> choices) {}
+    private record RequestedLine(Combination key, int quantity, Long expected) {
+        String productId() { return key.productId(); }
+        String signature() {
+            String suffix = key.choices().stream().map(c -> "/" + c.id()).collect(java.util.stream.Collectors.joining());
+            return productId() + suffix + ":" + quantity + (expected == null ? "" : "@" + expected);
+        }
+    }
     private record CatalogLine(String productId, String merchantId, String merchantName, String productName,
                                String description, long priceCents, int stock, int reserved, String businessStatus,
                                long minimumOrderCents, long merchantOrderCode, String merchantAddress) {}
-    private record OrderLine(CatalogLine product, int quantity) {}
+    private record OrderLine(CatalogLine product, int quantity, ProductOptions.Quote quote) {}
 
     private final UserProfileMapper userProfileMapper;
     private final PaymentOrderMapper paymentOrderMapper;
@@ -146,7 +155,7 @@ public class OrderServiceImpl implements IOrderService {
         for (var entry : grouped.entrySet()) {
             long subtotal = 0;
             for (OrderLine line : entry.getValue()) {
-                subtotal = Math.addExact(subtotal, Math.multiplyExact(line.product().priceCents(), line.quantity()));
+                subtotal = Math.addExact(subtotal, Math.multiplyExact(line.quote().priceCents(), line.quantity()));
             }
             CatalogLine product = entry.getValue().getFirst().product();
             if (!pickup && subtotal < product.minimumOrderCents()) {
@@ -195,12 +204,16 @@ public class OrderServiceImpl implements IOrderService {
             long deliveryFee = deliveryFees.get(entry.getKey());
             var pricing = pricingByMerchant.get(entry.getKey());
             StringBuilder summary = new StringBuilder();
+            Map<String, Integer> reservations = new LinkedHashMap<>();
             for (OrderLine line : merchantLines) {
                 CatalogLine item = line.product();
                 if (!summary.isEmpty()) summary.append("、");
                 summary.append(item.productName()).append(" × ").append(line.quantity());
-                int changed = orderMapper.reserveProductStock(item.productId(), line.quantity());
-                if (changed != 1) throw new ResponseStatusException(HttpStatus.CONFLICT, item.productName() + " 库存刚刚变化，请重新确认");
+                reservations.merge(item.productId(), line.quantity(), Integer::sum);
+            }
+            for (var reservation : reservations.entrySet()) {
+                int changed = orderMapper.reserveProductStock(reservation.getKey(), reservation.getValue());
+                if (changed != 1) throw new ResponseStatusException(HttpStatus.CONFLICT, "餐品库存刚刚变化，请重新确认");
             }
             long merchantTotal = Math.addExact(foodCents, deliveryFee);
             String orderId = insertMerchantOrder(now, paymentId, first, limit(summary.toString(), 490),
@@ -228,12 +241,14 @@ public class OrderServiceImpl implements IOrderService {
             orderPricingService.lock(orderId, pricing);
             for (OrderLine line : merchantLines) {
                 CatalogLine item = line.product();
-                long amount = Math.multiplyExact(item.priceCents(), line.quantity());
+                long amount = Math.multiplyExact(line.quote().priceCents(), line.quantity());
                 var orderItem = new UserOrderItem();
                 orderItem.setOrderId(orderId);
                 orderItem.setProductId(item.productId());
                 orderItem.setNameSnapshot(item.productName());
-                orderItem.setPriceCents(item.priceCents());
+                orderItem.setBasePriceCents(item.priceCents());
+                orderItem.setOptionText(line.quote().text());
+                orderItem.setPriceCents(line.quote().priceCents());
                 orderItem.setQuantity(line.quantity());
                 orderItem.setAmountCents(amount);
                 orderItemMapper.insert(orderItem);
@@ -513,10 +528,16 @@ public class OrderServiceImpl implements IOrderService {
     private List<OrderLine> lockAndValidate(List<RequestedLine> requested) {
         List<RequestedLine> sorted = requested.stream().sorted((a, b) -> a.productId().compareTo(b.productId())).toList();
         Map<String, CatalogLine> products = new LinkedHashMap<>();
+        Map<String, List<ProductOptions.Group>> configs = new LinkedHashMap<>();
+        Map<String, Integer> totals = new LinkedHashMap<>();
+        for (RequestedLine request : sorted) totals.merge(request.productId(), request.quantity(), Integer::sum);
         for (RequestedLine request : sorted) {
+            if (products.containsKey(request.productId())) continue;
             List<Map<String, Object>> found = orderMapper.lockProductForCheckout(request.productId());
             if (found.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, "商品已下架或不存在，请刷新菜单");
             Map<String, Object> row = found.get(0);
+            if (!request.productId().equals(row.get("id"))) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "餐品编号无效");
+            configs.put(request.productId(), ProductOptions.read(row.get("option_groups")));
             CatalogLine product = new CatalogLine(
                 String.valueOf(row.get("id")), String.valueOf(row.get("merchant_id")),
                 String.valueOf(row.get("merchant_name")), String.valueOf(row.get("product_name")),
@@ -529,15 +550,27 @@ public class OrderServiceImpl implements IOrderService {
                 ((Number) row.get("order_code")).longValue(),
                 row.get("address") == null ? null : row.get("address").toString());
             if (!Business.STORE_OPEN.is(product.businessStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT, product.merchantName() + " 当前已打烊");
-            if (product.stock() - product.reserved() < request.quantity()) throw new ResponseStatusException(HttpStatus.CONFLICT, product.productName() + " 库存不足");
+            if (product.stock() - product.reserved() < totals.get(request.productId())) throw new ResponseStatusException(HttpStatus.CONFLICT, product.productName() + " 库存不足");
             products.put(product.productId(), product);
         }
-        return requested.stream().map(line -> new OrderLine(products.get(line.productId()), line.quantity())).toList();
+        return requested.stream().map(line -> {
+            CatalogLine product = products.get(line.productId());
+            try {
+                var quote = ProductOptions.quote(product.priceCents(), configs.get(line.productId()), line.key().choices());
+                if (line.expected() != null && line.expected() != quote.priceCents()) {
+                    throw new IllegalArgumentException("价格已变化，请重新确认");
+                }
+                return new OrderLine(product, line.quantity(), quote);
+            } catch (IllegalArgumentException error) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, product.productName() + " " + error.getMessage());
+            }
+        }).toList();
     }
 
     private static List<RequestedLine> parseItems(Object value) {
-        if (!(value instanceof List<?> raw) || raw.isEmpty() || raw.size() > 50) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择 1 至 50 种餐品");
-        Map<String, Integer> merged = new LinkedHashMap<>();
+        if (!(value instanceof List<?> raw) || raw.isEmpty() || raw.size() > 50) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "每次结算请选择 1 至 50 行餐品");
+        Map<Combination, RequestedLine> merged = new LinkedHashMap<>();
+        Map<String, Integer> totals = new LinkedHashMap<>();
         for (Object item : raw) {
             if (!(item instanceof Map<?, ?> map)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "购物车餐品格式无效");
             String id = map.get("productId") == null ? "" : map.get("productId").toString().trim();
@@ -545,10 +578,21 @@ public class OrderServiceImpl implements IOrderService {
             try { quantity = Integer.parseInt(String.valueOf(map.get("quantity"))); }
             catch (Exception exception) { throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "餐品数量无效"); }
             if (id.isBlank() || quantity < 1 || quantity > 99) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "餐品或数量无效");
-            merged.merge(id, quantity, Math::addExact);
-            if (merged.get(id) > 99) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "单种餐品数量不能超过 99 份");
+            if (totals.merge(id, quantity, Integer::sum) > 99) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "单种餐品数量不能超过 99 份");
+            }
+            try {
+                Combination key = new Combination(id, ProductOptions.choices(map.get("choices")));
+                Long expected = map.containsKey("expectedUnitCents") ? Long.valueOf(String.valueOf(map.get("expectedUnitCents"))) : null;
+                if (!key.choices().isEmpty() && expected == null) throw new IllegalArgumentException("请确认餐品价格");
+                RequestedLine last = merged.get(key);
+                if (last != null && !java.util.Objects.equals(expected, last.expected())) throw new IllegalArgumentException("餐品价格不一致");
+                merged.put(key, new RequestedLine(key, quantity + (last == null ? 0 : last.quantity()), expected));
+            } catch (IllegalArgumentException error) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, error.getMessage());
+            }
         }
-        return merged.entrySet().stream().map(e -> new RequestedLine(e.getKey(), e.getValue())).toList();
+        return List.copyOf(merged.values());
     }
 
     @Override
@@ -570,7 +614,7 @@ public class OrderServiceImpl implements IOrderService {
     private static String fingerprint(String addressId, List<RequestedLine> lines, String remark, String tableware) {
         try {
             String extra = (remark.isEmpty() && tableware.isEmpty()) ? "" : ("|" + remark + "|" + tableware);
-            String canonical = addressId + "|" + lines.stream().sorted((a, b) -> a.productId().compareTo(b.productId())).map(x -> x.productId() + ":" + x.quantity()).reduce((a, b) -> a + "|" + b).orElse("") + extra;
+            String canonical = addressId + "|" + lines.stream().map(RequestedLine::signature).sorted().collect(java.util.stream.Collectors.joining("|")) + extra;
             return java.util.HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(StandardCharsets.UTF_8)));
         } catch (Exception exception) {
             throw new IllegalStateException("SHA-256 不可用", exception);
