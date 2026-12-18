@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campusfood.merchant.mapper.ProductMapper">
+    <sql id="adminCatalogConditions">
+        WHERE p.deleted_at IS NULL AND m.deleted_at IS NULL
+        <if test="pattern != null and pattern != ''">
+            AND (p.id LIKE #{pattern} OR p.name LIKE #{pattern} OR p.category LIKE #{pattern} OR m.name LIKE #{pattern})
+        </if>
+        <if test="merchantId != null and merchantId != ''">
+            AND p.merchant_id=#{merchantId}
+        </if>
+        <if test="availability == 'on'">
+            AND p.available=TRUE
+        </if>
+        <if test="availability == 'off'">
+            AND p.available=FALSE
+        </if>
+    </sql>
+
+    <select id="listMerchantProducts" resultType="java.util.LinkedHashMap">
+        SELECT p.id,p.name,p.category,p.description,p.price_cents AS priceCents,p.stock,p.reserved,p.available,
+               p.display_order AS displayOrder,
+               GREATEST(0,p.stock-p.reserved) AS availableStock,
+               EXISTS(SELECT 1 FROM merchant_product_photo photo WHERE photo.product_id=p.id) AS hasPhoto
+        FROM merchant_product p WHERE p.merchant_id=#{merchantId} AND p.deleted_at IS NULL
+        ORDER BY p.display_order,p.name,p.id
+    </select>
+
+    <select id="lockProductOrder" resultType="java.lang.String">
+        SELECT id FROM merchant_product WHERE merchant_id=#{merchantId} AND deleted_at IS NULL
+        ORDER BY display_order,name,id FOR UPDATE NOWAIT
+    </select>
+
+    <update id="updateDisplayOrder">
+        UPDATE merchant_product SET display_order=#{displayOrder},updated_at=updated_at
+        WHERE merchant_id=#{merchantId} AND id=#{productId} AND deleted_at IS NULL AND display_order&lt;&gt;#{displayOrder}
+    </update>
+
+    <select id="maxDisplayOrder" resultType="java.lang.Integer">
+        SELECT MAX(display_order) FROM merchant_product WHERE merchant_id=#{merchantId} AND deleted_at IS NULL
+    </select>
+
+    <select id="countAdminCatalog" resultType="java.lang.Long">
+        SELECT COUNT(*) FROM merchant_product p JOIN merchant m ON m.id=p.merchant_id
+        <include refid="adminCatalogConditions"/>
+    </select>
+
+    <select id="listAdminCatalog" resultType="java.util.LinkedHashMap">
+        SELECT p.id,p.merchant_id AS merchantId,m.name AS merchantName,p.name,p.category,p.description,
+               p.price_cents AS priceCents,p.stock,p.reserved,GREATEST(0,p.stock-p.reserved) AS availableStock,
+               p.sold_count AS soldCount,p.available,
+               EXISTS(SELECT 1 FROM merchant_product_photo photo WHERE photo.product_id=p.id) AS hasPhoto,
+               p.updated_at AS updatedAt
+        FROM merchant_product p JOIN merchant m ON m.id=p.merchant_id
+        <include refid="adminCatalogConditions"/>
+        <choose>
+            <when test="merchantId == null or merchantId == ''">
+                ORDER BY p.updated_at DESC,p.display_order,p.id
+            </when>
+            <otherwise>
+                ORDER BY p.display_order,p.name,p.id
+            </otherwise>
+        </choose>
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="findAdminPhoto" resultType="java.util.LinkedHashMap">
+        SELECT x.image_data,x.media_type FROM merchant_product_photo x
+        JOIN merchant_product p ON p.id=x.product_id JOIN merchant m ON m.id=p.merchant_id
+        WHERE x.product_id=#{productId} AND p.deleted_at IS NULL AND m.deleted_at IS NULL
+    </select>
+
+    <select id="findMerchantPhoto" resultType="java.util.LinkedHashMap">
+        SELECT photo.image_data,photo.media_type FROM merchant_product_photo photo
+        JOIN merchant_product p ON p.id=photo.product_id
+        WHERE p.merchant_id=#{merchantId} AND p.id=#{productId} AND p.deleted_at IS NULL
+    </select>
+
+    <select id="listStockEvents" resultType="java.util.LinkedHashMap">
+        SELECT previous_stock AS previousStock,new_stock AS newStock,created_at AS createdAt
+        FROM merchant_stock_event WHERE merchant_id=#{merchantId} AND product_id=#{productId} ORDER BY id DESC LIMIT 100
+    </select>
+
+    <update id="updateProduct">
+        UPDATE merchant_product SET name=#{name},category=#{category},description=#{description},price_cents=#{priceCents},
+            stock=#{stock},available=#{available},
+            display_order=COALESCE(#{displayOrder,jdbcType=INTEGER},display_order)
+        WHERE merchant_id=#{merchantId} AND id=#{id}
+    </update>
+
+    <insert id="upsertProductPhoto">
+        INSERT INTO merchant_product_photo(product_id,image_data,media_type) VALUES(#{productId},#{imageData},#{mediaType})
+        ON DUPLICATE KEY UPDATE image_data=#{imageData},media_type=#{mediaType}
+    </insert>
+
+    <update id="softDeleteProduct">
+        UPDATE merchant_product SET available=FALSE,deleted_at=CURRENT_TIMESTAMP WHERE id=#{id}
+    </update>
+
+    <select id="findOwner" resultType="java.lang.String">
+        SELECT merchant_id FROM merchant_product WHERE id=#{id} AND deleted_at IS NULL
+    </select>
+
+    <select id="findApprovedStore" resultType="java.lang.String">
+        SELECT id FROM merchant WHERE id=#{id} AND audit_status='APPROVED' AND deleted_at IS NULL
+        <choose>
+            <when test="exclusive">FOR UPDATE</when>
+            <otherwise>FOR SHARE</otherwise>
+        </choose>
+    </select>
+
+    <select id="findProductForCheck" resultType="java.util.LinkedHashMap">
+        SELECT stock,reserved,available FROM merchant_product WHERE merchant_id=#{merchantId} AND id=#{id} AND deleted_at IS NULL
+        <if test="lock">FOR UPDATE</if>
+    </select>
+</mapper>

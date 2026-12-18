@@ -40,3 +40,14 @@
 | GET | `/withdrawals/{id}` | 查询审核、渠道结果和收款参数 |
 
 除登录外，请求使用骑手 Bearer 会话。位置、送达和提现金额分别由交易服务及管理员账本处理。学生证图片由数据库保存，仅授权管理员可通过管理端查看。
+
+## Package Structure (RuoYi-style)
+
+- `controller`: business-scoped HTTP controllers (`RiderAuthController`, `RiderProfileController`, `RiderBatchController`, `RiderOrderController`, `RiderFinanceController`). All existing URL paths (`/api/rider/v1/...`), headers, multipart fields, and JSON payloads remain unchanged.
+- `service` & `service/impl`: RuoYi-convention service interfaces (`IRiderIdentityService`, `IRiderOrderService`, `IRiderFinanceService`, `IRiderReminderService`, `IWechatService`, `IDomainClient`) and implementations (`*ServiceImpl` / `DomainClientImpl`) owning business rules, transactions, scheduled cleanup/reminder jobs, WeChat integration, and internal domain HTTP calls.
+- `mapper`: unified MyBatis-Plus `*Mapper` interfaces (`BaseMapper` Lambda wrappers for single-table operations and XML-backed mappers for complex queries).
+- `src/main/resources/mapper/rider`: parameterized `*Mapper.xml` files for joins, `COALESCE`/`GREATEST` settlement calculations, `FOR UPDATE` locking, `ON DUPLICATE KEY UPDATE` upserts, and binary BLOB reads/writes.
+- `domain`, `domain/dto`, `domain/vo`: table entities in `domain/`, request DTO records (`LoginRequest`, `WithdrawalRequest`) in `domain/dto/`, and binary view VO records (`DeliveryPhotoVo`) in `domain/vo/`.
+- `common/exception` & `common/utils`: global exception handler (`GlobalExceptionHandler`), `ServletAuthUtils`, `Inputs`, and `DeliveryAvailability`.
+- `config`: MyBatis-Plus mapper scan configuration (`MybatisPlusConfig`).
+- Root package `com.campusfood.rider` keeps only `RiderApiApplication`; Flyway migrations remain under `src/main/resources/db/migration`.

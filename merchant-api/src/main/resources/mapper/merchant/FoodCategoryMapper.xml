@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campusfood.merchant.mapper.FoodCategoryMapper">
+    <resultMap id="foodCategoryVoMap" type="com.campusfood.merchant.domain.vo.FoodCategoryVo">
+        <constructor>
+            <arg column="id" javaType="long"/>
+            <arg column="name" javaType="java.lang.String"/>
+            <arg column="product_count" javaType="long"/>
+        </constructor>
+    </resultMap>
+
+    <select id="listWithProductCount" resultMap="foodCategoryVoMap">
+        SELECT c.id,c.name,COUNT(p.id) AS product_count
+        FROM food_category c LEFT JOIN merchant_product p ON p.category=c.name
+        GROUP BY c.id,c.name ORDER BY c.id
+    </select>
+
+    <select id="listNonBlankNames" resultType="java.lang.String">
+        SELECT name FROM food_category WHERE TRIM(name)&lt;&gt;'' ORDER BY id
+    </select>
+
+    <select id="findNameForShare" resultType="java.lang.String">
+        SELECT name FROM food_category WHERE name=#{name} FOR SHARE
+    </select>
+</mapper>

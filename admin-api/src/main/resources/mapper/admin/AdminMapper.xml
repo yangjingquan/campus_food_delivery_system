@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campusfood.admin.mapper.AdminMapper">
+    <insert id="insertUser">
+        INSERT INTO admin_user(username,password_hash) VALUES (#{username},#{passwordHash})
+    </insert>
+
+    <insert id="insertSimpleAudit">
+        INSERT INTO admin_audit_log(actor,action_name,target_id,after_state) VALUES(#{actor},#{action},
+        #{targetId},#{afterState})
+    </insert>
+
+    <select id="hasBindingColumn" resultType="boolean">
+        SELECT EXISTS(SELECT 1 FROM information_schema.columns
+            WHERE table_schema=DATABASE() AND table_name=#{table} AND column_name=#{column})
+    </select>
+
+    <select id="listMerchants" resultType="map">
+        SELECT id,name,contact,phone,address,auditStatus,businessStatus,orderCount,joinedAt,auditReason,hasPhoto,listed,bindingCount FROM (
+        SELECT id,name,contact,phone,address,audit_status AS auditStatus,business_status AS businessStatus,
+        order_count AS orderCount,joined_at AS joinedAt,audit_reason AS auditReason,
+        EXISTS(SELECT 1 FROM merchant_store_photo p WHERE p.merchant_id=merchant.id) AS hasPhoto,listed,display_order AS sortOrder,
+        0 AS reviewRow,
+        <choose>
+            <when test="bindings">(SELECT COUNT(*) FROM merchant_identity i WHERE i.merchant_id=merchant.id)</when>
+            <otherwise>0</otherwise>
+        </choose> AS bindingCount
+        FROM merchant WHERE deleted_at IS NULL
+        UNION ALL
+        SELECT CONCAT('revision:',m.id),r.name,r.contact,r.phone,r.address,r.status,'PROFILE_REVISION',
+               m.order_count,m.joined_at,r.reason,r.image_data IS NOT NULL
+                   OR EXISTS(SELECT 1 FROM merchant_store_photo p WHERE p.merchant_id=m.id),m.listed,m.display_order,1,NULL
+        FROM merchant_profile_revision r JOIN merchant m ON m.id=r.merchant_id
+        WHERE r.status='PENDING_REVIEW' AND m.deleted_at IS NULL
+        UNION ALL
+        SELECT CONCAT('application:',identity_id),name,contact,phone,address,status,'ENROLLMENT_APPLICATION',
+               0,DATE_FORMAT(submitted_at,'%Y-%m-%d %H:%i:%s'),reason,TRUE,FALSE,0,2,NULL
+        FROM merchant_enrollment_request WHERE status='PENDING_REVIEW'
+        ) records
+        ORDER BY reviewRow,sortOrder,id
+    </select>
+
+    <select id="listRiders" resultType="map">
+        SELECT id,name,phone,gender,availability,available_time AS availableTime,audit_status AS auditStatus,
+        deliveries,COALESCE((SELECT a.balance_cents FROM finance_account a WHERE a.id=r.id AND a.type='RIDER'),r.balance_cents) AS balanceCents,
+        joined_at AS joinedAt,audit_reason AS auditReason,enabled,
+        EXISTS(SELECT 1 FROM rider_student_card c WHERE c.rider_id=r.id) AS hasPhoto,
+        <choose>
+            <when test="bindings">(SELECT i.id FROM rider_identity i WHERE i.rider_id=r.id)</when>
+            <otherwise>NULL</otherwise>
+        </choose> AS bindingId
+        FROM rider r ORDER BY id
+    </select>
+
+    <select id="listAdministrators" resultType="map">
+        SELECT id,username,enabled,created_at AS createdAt FROM admin_user ORDER BY id
+    </select>
+
+    <select id="listRoleAssignments" resultType="map">
+        SELECT user_id AS userId,role_code AS roleCode FROM admin_user_role ORDER BY user_id,role_code
+    </select>
+
+    <select id="listAdministratorAudit" resultType="map">
+        SELECT id,actor,action_name AS action,target_id AS target,created_at AS createdAt
+        FROM admin_audit_log WHERE action_name LIKE 'admin.%' ORDER BY id DESC LIMIT 100
+    </select>
+
+    <insert id="assignRoleByUsername">
+        INSERT INTO admin_user_role(user_id,role_code) SELECT id,#{role} FROM admin_user WHERE username=#{username}
+    </insert>
+
+    <select id="countEnabledSupers" resultType="java.lang.Integer">
+        SELECT COUNT(*) FROM admin_user u JOIN admin_user_role ur ON ur.user_id=u.id WHERE u.enabled=TRUE AND ur.role_code='super'
+    </select>
+
+    <insert id="assignRoleById">
+        INSERT INTO admin_user_role(user_id,role_code) VALUES(#{userId},#{role})
+    </insert>
+
+    <insert id="insertAudit">
+        INSERT INTO admin_audit_log(actor,action_name,target_id,before_status,after_status,reason) VALUES (#{actor},
+        #{action},#{targetId},#{beforeState},#{afterState},#{reason})
+    </insert>
+</mapper>

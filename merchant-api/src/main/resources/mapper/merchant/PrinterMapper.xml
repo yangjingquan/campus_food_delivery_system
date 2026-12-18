@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campusfood.merchant.mapper.PrinterMapper">
+    <select id="findPrinterStatus" resultType="java.util.LinkedHashMap">
+        SELECT p.sn,p.pkey_secret_id,c.app_id,c.secret_id
+        FROM merchant m LEFT JOIN merchant_printer_settings p ON p.merchant_id=m.id
+        LEFT JOIN printing_settings c ON c.id=1 WHERE m.id=#{merchantId}
+    </select>
+
+    <select id="findPrinterCredentials" resultType="java.util.LinkedHashMap">
+        SELECT m.name,p.sn,c.app_id,
+            a.purpose AS appPurpose,a.nonce AS appNonce,a.ciphertext AS appCiphertext,a.key_fingerprint AS appFingerprint,
+            s.purpose AS devicePurpose,s.nonce AS deviceNonce,s.ciphertext AS deviceCiphertext,s.key_fingerprint AS deviceFingerprint
+        FROM merchant m JOIN merchant_printer_settings p ON p.merchant_id=m.id
+        JOIN printing_settings c ON c.id=1
+        JOIN wechat_secret a ON a.id=c.secret_id
+        JOIN wechat_secret s ON s.id=p.pkey_secret_id WHERE m.id=#{merchantId}
+    </select>
+</mapper>

@@ -1,14 +1,13 @@
 package com.campusfood.admin.controller;
 
+import com.campusfood.admin.domain.vo.ProductPhotoVo;
+import com.campusfood.admin.service.IProductCatalogService;
 import java.util.Map;
-
-import com.campusfood.admin.dto.ProductPhoto;
-import com.campusfood.admin.service.ProductCatalogService;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -22,9 +21,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/admin/v1/products")
 public class AdminProductController {
-    private final ProductCatalogService products;
+    private final IProductCatalogService products;
 
-    public AdminProductController(ProductCatalogService products) {
+    public AdminProductController(IProductCatalogService products) {
         this.products = products;
     }
 
@@ -49,7 +48,7 @@ public class AdminProductController {
     @GetMapping("/{id}/photo")
     public ResponseEntity<byte[]> photo(@PathVariable String id,
             @RequestHeader(value = "Authorization", required = false) String authorization) {
-        ProductPhoto photo = products.photo(authorization, id);
+        ProductPhotoVo photo = products.photo(authorization, id);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .contentType(MediaType.parseMediaType(photo.mediaType())).body(photo.data());
     }

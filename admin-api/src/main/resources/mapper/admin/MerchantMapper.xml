@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campusfood.admin.mapper.MerchantMapper">
+    <select id="lockStore" resultType="java.lang.String">
+        SELECT id FROM merchant WHERE id=#{id} AND deleted_at IS NULL FOR UPDATE
+    </select>
+
+    <select id="lockPendingRevision" resultType="java.lang.String">
+        SELECT merchant_id FROM merchant_profile_revision WHERE merchant_id=#{id} AND status='PENDING_REVIEW' FOR UPDATE
+    </select>
+
+    <insert id="createFinanceAccount">
+        INSERT INTO finance_account(id,name,type,balance_cents,status)
+        VALUES(#{id},#{name},'MERCHANT',0,'ACCOUNT_ACTIVE')
+    </insert>
+
+    <update id="reviewRevision">
+        UPDATE merchant_profile_revision SET status=#{status},reason=#{reason}
+        WHERE merchant_id=#{id} AND status='PENDING_REVIEW'
+    </update>
+
+    <update id="applyRevision">
+        UPDATE merchant m JOIN merchant_profile_revision r ON r.merchant_id=m.id
+        LEFT JOIN finance_account a ON a.id=m.id AND a.type='MERCHANT'
+        SET m.name=r.name,m.contact=r.contact,m.phone=r.phone,m.address=r.address,a.name=r.name
+        WHERE m.id=#{id}
+    </update>
+
+    <update id="applyPhotoRevision">
+        INSERT INTO merchant_store_photo(merchant_id,image_data,media_type)
+        SELECT src.merchant_id,src.image_data,src.media_type
+        FROM (SELECT merchant_id,image_data,media_type FROM merchant_profile_revision
+              WHERE merchant_id=#{id} AND image_data IS NOT NULL) src
+        ON DUPLICATE KEY UPDATE image_data=src.image_data,media_type=src.media_type
+    </update>
+
+    <insert id="savePhoto">
+        INSERT INTO merchant_store_photo(merchant_id,image_data,media_type)
+        VALUES(#{id},#{data},#{mediaType}) AS incoming
+        ON DUPLICATE KEY UPDATE image_data=incoming.image_data,media_type=incoming.media_type
+    </insert>
+
+    <select id="currentPhoto" resultType="java.util.LinkedHashMap">
+        SELECT image_data,media_type FROM merchant_store_photo WHERE merchant_id=#{id}
+    </select>
+
+    <select id="revisionPhoto" resultType="java.util.LinkedHashMap">
+        SELECT COALESCE(r.image_data,p.image_data) AS image_data,COALESCE(r.media_type,p.media_type) AS media_type
+        FROM merchant_profile_revision r LEFT JOIN merchant_store_photo p ON p.merchant_id=r.merchant_id
+        WHERE r.merchant_id=#{id} AND r.status='PENDING_REVIEW'
+    </select>
+
+    <select id="countPendingRevisions" resultType="java.lang.Integer">
+        SELECT COUNT(*) FROM merchant_profile_revision r JOIN merchant m ON m.id=r.merchant_id
+        WHERE r.status='PENDING_REVIEW' AND m.deleted_at IS NULL
+    </select>
+
+    <select id="countPendingApplications" resultType="int">
+        SELECT COUNT(*) FROM merchant_enrollment_request WHERE status='PENDING_REVIEW'
+    </select>
+
+    <select id="lockBoundIdentityIds" resultType="java.lang.Long">
+        SELECT id FROM merchant_identity WHERE merchant_id=#{merchantId} FOR UPDATE
+    </select>
+
+    <select id="hasPendingEnrollmentRequest" resultType="boolean">
+        SELECT EXISTS(SELECT 1 FROM merchant_enrollment_request WHERE status='PENDING_REVIEW'
+            AND REPLACE(TRIM(name),' ','')=REPLACE(TRIM(#{name}),' ','')
+            AND REPLACE(TRIM(address),' ','')=REPLACE(TRIM(#{address}),' ',''))
+    </select>
+
+    <select id="lockExistingStoreByNameAndAddress" resultType="java.lang.String">
+        SELECT id FROM merchant WHERE deleted_at IS NULL
+            AND REPLACE(TRIM(name),' ','')=REPLACE(TRIM(#{name}),' ','')
+            AND REPLACE(TRIM(address),' ','')=REPLACE(TRIM(#{address}),' ','')
+        ORDER BY id LIMIT 1 FOR UPDATE
+    </select>
+
+    <select id="lockEnrollmentRequestStatus" resultType="java.lang.String">
+        SELECT status FROM merchant_enrollment_request WHERE identity_id=#{identityId} FOR UPDATE
+    </select>
+
+    <select id="lockBoundMember" resultType="java.util.LinkedHashMap">
+        SELECT app_id,open_id FROM merchant_identity WHERE id=#{identityId} AND merchant_id=#{merchantId} FOR UPDATE
+    </select>
+
+    <select id="lockMemberActiveWithdrawal" resultType="java.lang.String">
+        SELECT w.id FROM withdrawal_request w LEFT JOIN merchant_transfer_channel c ON c.withdrawal_id=w.id
+        WHERE w.account_id=#{merchantId} AND w.applicant_type='MERCHANT'
+            AND w.status IN ('PENDING_REVIEW','PENDING_PAYOUT','TRANSFERRING','AWAITING_CONFIRMATION')
+            AND (w.applicant_identity_id=#{identityId} OR (w.applicant_identity_id IS NULL
+                AND c.app_id=#{appId} AND c.recipient_open_id=#{openId}))
+        LIMIT 1 FOR SHARE OF w
+    </select>
+
+    <select id="hasOtherBoundMember" resultType="boolean">
+        SELECT EXISTS(SELECT 1 FROM merchant_identity WHERE merchant_id=#{merchantId} AND id&lt;&gt;#{identityId})
+    </select>
+
+    <update id="unbindIdentity">
+        UPDATE merchant_identity SET merchant_id=NULL WHERE id=#{identityId}
+    </update>
+
+    <delete id="deleteMerchantSessions">
+        DELETE FROM merchant_session WHERE identity_id=#{identityId}
+    </delete>
+
+    <select id="lockEnrollmentRequest" resultType="java.util.LinkedHashMap">
+        SELECT name,contact,phone,address,status,merchant_id
+        FROM merchant_enrollment_request WHERE identity_id=#{identityId} FOR UPDATE
+    </select>
+
+    <insert id="copyEnrollmentPhotoToStore">
+        INSERT INTO merchant_store_photo(merchant_id,image_data,media_type)
+        SELECT #{merchantId},image_data,media_type FROM merchant_enrollment_request WHERE identity_id=#{identityId}
+    </insert>
+
+    <select id="lockStoreAuditStatus" resultType="java.lang.String">
+        SELECT audit_status FROM merchant WHERE id=#{id} AND deleted_at IS NULL FOR UPDATE
+    </select>
+
+    <update id="updateEnrollmentRequest">
+        UPDATE merchant_enrollment_request SET status=#{status},reason=#{reason},merchant_id=#{merchantId}
+        WHERE identity_id=#{identityId}
+    </update>
+
+    <select id="findPendingApplicationPhoto" resultType="java.util.LinkedHashMap">
+        SELECT image_data,media_type FROM merchant_enrollment_request
+        WHERE CAST(identity_id AS CHAR)=#{applicationId} AND status='PENDING_REVIEW'
+    </select>
+</mapper>

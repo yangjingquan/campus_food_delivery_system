@@ -25,3 +25,14 @@
 管理员审核通过后，`user-api` 使用已通过审核的店铺所绑定的商户端微信身份发起转账。生产 `user-api` 要配置独立的 `MERCHANT_TRANSFER_SCENE_ID` 和 `MERCHANT_TRANSFER_SCENE_REPORTS`，并在管理员端保存统一小程序 AppID 和对应微信商户的签名材料。场景和报备信息取自实际获批的商家转账业务。[微信支付接入指引](https://pay.wechatpay.cn/doc/v3/merchant/4054257704)
 
 发布时先启动更新后的 `user-api` 应用 V12 迁移，再发布 `merchant-api` 和统一小程序。微信提示待收款确认时，商户在「提现记录」操作。已提交的申请按原单查单；签名验证失败或结果未知时保留冻结。需核验收款人实名的金额目前保留在待打款，等待财务处理。
+
+## Package Structure (RuoYi-style)
+
+- `controller`: business-scoped HTTP controllers (`MerchantAuthController`, `MerchantStoreController`, `MerchantCategoryController`, `MerchantProductController`, `MerchantOrderController`, `MerchantFinanceController`, `InternalProductCatalogController`). All existing URL paths, HTTP methods, headers, and JSON payloads remain unchanged.
+- `service` & `service/impl`: RuoYi-convention service interfaces (`I*Service`, `IDomainClient`, `ISpyunClient`) and implementations (`*ServiceImpl`, `DomainClientImpl`, `SpyunClientImpl`) owning business rules, transactions, scheduled session/print jobs, and upstream integrations.
+- `mapper`: unified MyBatis-Plus `*Mapper` interfaces (`BaseMapper` Lambda wrappers for single-table operations and XML-backed mappers for joins, locks, upserts, and aggregate queries).
+- `src/main/resources/mapper/merchant`: parameterized `*Mapper.xml` files for multi-table joins, `FOR UPDATE` / `FOR SHARE` / `FOR UPDATE NOWAIT` locks, `ON DUPLICATE KEY UPDATE`, dynamic catalog filters, and financial aggregations.
+- `domain`, `domain/dto`, `domain/vo`: table entities in `domain/`, session/request/credentials/upload DTO records in `domain/dto/`, and category/binary photo VO records in `domain/vo/`. Dynamic payloads continue to use `Map` for backwards compatibility.
+- `common/exception` & `common/utils`: `GlobalExceptionHandler`, `PrintException`, `ServletAuthUtils`, `Inputs`, `TicketQr`, and `ReceiptFormatter`.
+- `config`: MyBatis-Plus mapper scan configuration (`MybatisPlusConfig`).
+- Root package `com.campusfood.merchant` keeps only `MerchantApiApplication`; Flyway migrations remain under `src/main/resources/db/migration`.

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campusfood.rider.mapper.RiderReminderMapper">
+    <insert id="upsertSubscription">
+        INSERT INTO rider_reminder_subscription(rider_id,template_id,remaining)
+        SELECT id,#{templateId},1 FROM rider_identity WHERE rider_id=#{riderId}
+        ON DUPLICATE KEY UPDATE template_id=#{templateId},remaining=1
+    </insert>
+
+    <select id="findWaitingSummary" resultType="java.util.LinkedHashMap">
+        SELECT COUNT(*) AS count,COALESCE(SUM(d.batch_alert_at&lt;=#{now}),0) AS overdue
+        FROM business_order o
+        JOIN user_order_detail d ON d.order_id=o.id
+        WHERE o.fulfill_status='AWAITING_RIDER' AND o.pending_refund=FALSE AND o.locking=FALSE
+          AND o.refund_status NOT IN ('REFUND_FAILED','PLATFORM_REVIEW') AND d.pickup_rider_id IS NULL
+    </select>
+
+    <select id="listEligibleRecipients" resultType="java.util.LinkedHashMap">
+        SELECT s.rider_id,i.openid,r.availability,r.available_time
+        FROM rider_reminder_subscription s
+        JOIN rider_identity i ON i.id=s.rider_id AND i.app_id=#{appId}
+        JOIN rider r ON r.id=i.rider_id AND r.audit_status='APPROVED' AND r.enabled=TRUE
+        WHERE s.remaining=1 AND s.template_id=#{templateId} AND s.last_batch_at&lt;=#{cutoff}
+        ORDER BY s.last_batch_at
+    </select>
+</mapper>

@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campusfood.merchant.mapper.OrderMapper">
+    <sql id="orderBaseSelect">
+        SELECT o.id,o.payment_id AS paymentId,o.items,o.food_cents AS foodCents,o.delivery_cents AS deliveryCents,
+               o.paid_cents AS paidCents,o.refunded_cents AS refundedCents,o.food_refunded_cents AS foodRefundedCents,
+               IF(d.pickup_rider_id IS NULL,GREATEST(0,o.delivery_cents-o.refunded_cents+o.food_refunded_cents),0) AS partialDeliveryRefundCents,
+               (d.rider_settled_at IS NOT NULL OR d.merchant_settled_at IS NOT NULL
+                 OR o.settlement_status IN ('WITHDRAWABLE','SETTLED','WITHDRAWN')) AS settlementRecorded,
+               d.merchant_settled_cents AS merchantSettledCents,
+               o.fulfill_status AS status,o.payment_status AS paymentStatus,o.refund_status AS refundStatus,
+               o.settlement_status AS settlementStatus,o.fulfillment_type AS fulfillmentType,
+               o.pickup_number AS pickupNumber,
+               CONCAT('#',IF(o.fulfillment_type='pickup','Z','W'),o.pickup_number) AS pickupCode,o.accepted,o.pending_refund AS pendingRefund,o.intervene,
+               o.intervene_code AS interveneCode,o.intervene_reason AS interveneReason,o.paid_at AS paidAt,d.arrived_at AS arrivedAt,
+               COALESCE(d.order_remark,'') AS remark,COALESCE(d.tableware_note,'') AS tableware,
+               d.batch_alert_at AS batchAlertAt,o.completed_at AS completedAt,o.closed_at AS closedAt,
+               o.paid_at+(SELECT accept_timeout FROM operations_config ORDER BY id DESC LIMIT 1)*60000 AS acceptDeadlineAt
+        FROM business_order o JOIN user_order_detail d ON d.order_id=o.id
+        WHERE o.merchant_id=#{merchantId} AND o.paid_at&gt;0
+    </sql>
+
+    <sql id="refundBaseSelect">
+        SELECT r.id,r.order_id AS orderId,r.type,r.reason,r.amount_cents AS amountCents,r.delivery_refund_cents AS deliveryRefundCents,
+               r.amount_cents-r.delivery_refund_cents AS foodRefundCents,r.status,
+               r.channel_status AS channelStatus,r.channel_detail AS channelDetail,r.channel_reason AS channelReason,r.created_at AS createdAt,
+               r.offline_channel AS offlineChannel,r.offline_actual_at AS offlineActualAt,
+               COALESCE(x.description,'') AS description,
+               EXISTS(SELECT 1 FROM user_refund_photo p WHERE p.refund_id=r.id) AS hasPhoto
+        FROM refund_record r JOIN business_order o ON o.id=r.order_id JOIN user_order_detail d ON d.order_id=o.id
+        LEFT JOIN user_refund_detail x ON x.refund_id=r.id
+        WHERE o.merchant_id=#{merchantId} AND o.paid_at&gt;0
+    </sql>
+
+    <select id="listOrders" resultType="java.util.LinkedHashMap">
+        <include refid="orderBaseSelect"/>
+        AND (#{status}='' OR o.fulfill_status=#{status})
+        AND (o.id LIKE #{term} OR o.items LIKE #{term} OR CONCAT('#',IF(o.fulfillment_type='pickup','Z','W'),o.pickup_number) LIKE #{term})
+        ORDER BY o.paid_at DESC,o.id DESC LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countOrderBadges" resultType="java.util.LinkedHashMap">
+        SELECT COUNT(CASE WHEN o.fulfill_status='AWAITING_MERCHANT' AND o.pending_refund=FALSE
+                      AND o.refund_status NOT IN ('REFUND_FAILED','PLATFORM_REVIEW')
+                      AND o.paid_at+(SELECT accept_timeout FROM operations_config ORDER BY id DESC LIMIT 1)*60000&gt;#{now} THEN 1 END) AS waiting,
+               COUNT(CASE WHEN o.refund_status='AWAITING_MERCHANT_DECISION' THEN 1 END) AS aftersales
+        FROM business_order o JOIN user_order_detail d ON d.order_id=o.id WHERE o.merchant_id=#{merchantId} AND o.paid_at&gt;0
+    </select>
+
+    <select id="findOwnedOrder" resultType="java.util.LinkedHashMap">
+        <include refid="orderBaseSelect"/>
+        AND o.id=#{orderId}
+    </select>
+
+    <select id="findOrderDelivery" resultType="java.util.LinkedHashMap">
+        SELECT receiver_name AS receiverName,phone,building,room,pickup_address AS pickupAddress
+        FROM user_order_detail WHERE order_id=#{orderId}
+    </select>
+
+    <select id="listOrderItems" resultType="java.util.LinkedHashMap">
+        SELECT name_snapshot AS name,quantity,price_cents AS priceCents,amount_cents AS amountCents
+        FROM user_order_item WHERE order_id=#{orderId} ORDER BY id
+    </select>
+
+    <select id="listOrderAftersales" resultType="java.util.LinkedHashMap">
+        <include refid="refundBaseSelect"/>
+        AND o.id=#{orderId} ORDER BY r.created_at DESC
+    </select>
+
+    <select id="listOrderEvents" resultType="java.util.LinkedHashMap">
+        SELECT note,created_at AS createdAt FROM order_note WHERE order_id=#{orderId} ORDER BY id DESC LIMIT 100
+    </select>
+
+    <select id="listMerchantAftersales" resultType="java.util.LinkedHashMap">
+        <include refid="refundBaseSelect"/>
+        ORDER BY r.created_at DESC,r.id DESC LIMIT 30 OFFSET #{offset}
+    </select>
+
+    <select id="findAftersalePhoto" resultType="java.util.LinkedHashMap">
+        SELECT p.photo_data,p.media_type
+        FROM user_refund_photo p
+        JOIN refund_record r ON r.id=p.refund_id
+        JOIN business_order o ON o.id=r.order_id
+        WHERE p.refund_id=#{refundId} AND o.merchant_id=#{merchantId} AND o.paid_at&gt;0
+    </select>
+
+    <insert id="ensurePickupTicket">
+        INSERT INTO merchant_pickup_ticket(order_id,token) VALUES(#{orderId},#{token})
+        ON DUPLICATE KEY UPDATE order_id=order_id
+    </insert>
+
+    <select id="findPickupTicketToken" resultType="java.lang.String">
+        SELECT token FROM merchant_pickup_ticket WHERE order_id=#{orderId}
+    </select>
+
+    <select id="findReceiptHeader" resultType="java.util.LinkedHashMap">
+        SELECT m.name AS merchantName,
+            IF(o.fulfillment_type='pickup',d.pickup_address,CONCAT(d.building,' ',d.room)) AS address,
+            d.created_at AS createdAt,d.receiver_name AS receiverName,d.phone
+        FROM user_order_detail d JOIN business_order o ON o.id=d.order_id
+        JOIN merchant m ON m.id=o.merchant_id WHERE d.order_id=#{orderId} AND o.merchant_id=#{merchantId}
+    </select>
+</mapper>

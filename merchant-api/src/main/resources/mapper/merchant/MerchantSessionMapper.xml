@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campusfood.merchant.mapper.MerchantSessionMapper">
+    <insert id="ensureIdentity">
+        INSERT INTO merchant_identity(app_id,open_id) VALUES(#{appId},#{openId})
+        ON DUPLICATE KEY UPDATE id=id
+    </insert>
+
+    <select id="identityId" resultType="long">
+        SELECT id FROM merchant_identity WHERE app_id=#{appId} AND open_id=#{openId}
+    </select>
+
+    <select id="findActive" resultType="java.util.LinkedHashMap">
+        SELECT i.id,m.id AS merchant_id,m.audit_status
+        FROM merchant_session s JOIN merchant_identity i ON i.id=s.identity_id
+        LEFT JOIN merchant m ON m.id=i.merchant_id AND m.deleted_at IS NULL
+        WHERE s.token_hash=#{hash} AND s.expires_at&gt;#{now}
+    </select>
+</mapper>

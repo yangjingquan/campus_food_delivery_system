@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campusfood.admin.mapper.AuthorizationMapper">
+    <!-- 按当前启用的管理员及其角色查询权限，并对重复权限去重。 -->
+    <select id="findPermissions" resultType="java.lang.String">
+        SELECT DISTINCT p.code
+        FROM admin_user u JOIN admin_user_role ur ON ur.user_id=u.id
+        JOIN admin_permission p ON ur.role_code='super' OR (
+            p.code != 'admin.manage' AND EXISTS (
+                SELECT 1 FROM admin_role_permission rp
+                WHERE rp.role_code=ur.role_code AND rp.permission_code=p.code
+            )
+        )
+        WHERE u.username=#{username} AND u.enabled=TRUE ORDER BY p.code
+    </select>
+
+    <select id="findRoles" resultType="java.lang.String">
+        SELECT r.name FROM admin_user u JOIN admin_user_role ur ON ur.user_id=u.id JOIN admin_role r ON r.code=ur.role_code WHERE u.username=#{username} AND u.enabled=TRUE ORDER BY r.code
+    </select>
+
+    <select id="listRoles" resultType="map">
+        SELECT code,name,description FROM admin_role ORDER BY code &lt;&gt; 'super', name, code
+    </select>
+
+    <select id="listPermissions" resultType="map">
+        SELECT code,description FROM admin_permission ORDER BY code
+    </select>
+
+    <select id="listRolePermissions" resultType="map">
+        SELECT role_code AS roleCode,permission_code AS permissionCode FROM admin_role_permission ORDER BY role_code,permission_code
+    </select>
+
+    <insert id="insertRole">
+        INSERT INTO admin_role(code,name,description) VALUES (#{code},#{name},#{description})
+    </insert>
+
+    <update id="updateRole">
+        UPDATE admin_role SET name=#{name},description=#{description} WHERE code=#{code}
+    </update>
+
+    <delete id="deleteRole">
+        DELETE FROM admin_role WHERE code=#{code}
+    </delete>
+
+    <select id="countAssignedUsers" resultType="int">
+        SELECT COUNT(*) FROM admin_user_role WHERE role_code=#{code}
+    </select>
+
+    <delete id="clearPermissions">
+        DELETE FROM admin_role_permission WHERE role_code=#{code}
+    </delete>
+
+    <insert id="insertPermission">
+        INSERT INTO admin_role_permission(role_code,permission_code) VALUES (#{code},#{permission})
+    </insert>
+
+    <update id="revokeSessionsForRole">
+        UPDATE admin_user u JOIN admin_user_role ur ON ur.user_id=u.id
+        SET u.session_version=u.session_version+1 WHERE ur.role_code=#{code}
+    </update>
+</mapper>

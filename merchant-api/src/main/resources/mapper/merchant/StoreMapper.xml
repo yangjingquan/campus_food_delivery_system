@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campusfood.merchant.mapper.StoreMapper">
+    <select id="findStoreProfile" resultType="java.util.LinkedHashMap">
+        SELECT m.id,m.name,m.contact,m.phone,m.address,m.audit_status AS auditStatus,
+               m.audit_reason AS auditReason,m.business_status AS businessStatus,
+               m.minimum_order_cents AS minimumOrderCents,
+               EXISTS(SELECT 1 FROM merchant_store_photo WHERE merchant_id=m.id) AS hasPhoto
+        FROM merchant m WHERE m.id=#{merchantId}
+    </select>
+
+    <select id="findProfileRevision" resultType="java.util.LinkedHashMap">
+        SELECT name,contact,phone,address,status,reason,
+               image_data IS NOT NULL AS hasPhoto
+        FROM merchant_profile_revision WHERE merchant_id=#{merchantId}
+    </select>
+
+    <select id="findActiveEnrollment" resultType="java.util.LinkedHashMap">
+        SELECT name,contact,phone,address,status,reason
+        FROM merchant_enrollment_request WHERE identity_id=#{identityId} AND status IN ('PENDING_REVIEW','REJECTED')
+    </select>
+
+    <select id="lockIdentityMerchantId" resultType="java.util.LinkedHashMap">
+        SELECT merchant_id FROM merchant_identity WHERE id=#{identityId} FOR UPDATE
+    </select>
+
+    <select id="lockEnrollmentStatuses" resultType="java.lang.String">
+        SELECT status FROM merchant_enrollment_request WHERE identity_id=#{identityId} FOR UPDATE
+    </select>
+
+    <insert id="upsertEnrollmentWithPhoto">
+        INSERT INTO merchant_enrollment_request(identity_id,name,contact,phone,address,image_data,media_type,status)
+        VALUES(#{identityId},#{name},#{contact},#{phone},#{address},#{imageData},#{mediaType},'PENDING_REVIEW') AS incoming
+        ON DUPLICATE KEY UPDATE name=incoming.name,contact=incoming.contact,phone=incoming.phone,
+            address=incoming.address,image_data=incoming.image_data,media_type=incoming.media_type,
+            status='PENDING_REVIEW',reason=NULL,merchant_id=NULL,submitted_at=CURRENT_TIMESTAMP
+    </insert>
+
+    <update id="updateEnrollmentWithoutPhoto">
+        UPDATE merchant_enrollment_request SET name=#{name},contact=#{contact},phone=#{phone},address=#{address},
+            status='PENDING_REVIEW',reason=NULL,merchant_id=NULL,submitted_at=CURRENT_TIMESTAMP
+        WHERE identity_id=#{identityId}
+    </update>
+
+    <select id="lockMerchantAuditStatus" resultType="java.lang.String">
+        SELECT audit_status FROM merchant WHERE id=#{merchantId} AND deleted_at IS NULL FOR UPDATE
+    </select>
+
+    <insert id="upsertStorePhoto">
+        INSERT INTO merchant_store_photo(merchant_id,image_data,media_type) VALUES(#{merchantId},#{imageData},#{mediaType})
+        ON DUPLICATE KEY UPDATE image_data=#{imageData},media_type=#{mediaType}
+    </insert>
+
+    <select id="findRevisionStatus" resultType="java.lang.String">
+        SELECT status FROM merchant_profile_revision WHERE merchant_id=#{merchantId}
+    </select>
+
+    <insert id="insertProfileRevision">
+        INSERT INTO merchant_profile_revision(merchant_id,name,contact,phone,address,image_data,media_type,status)
+        VALUES(#{merchantId},#{name},#{contact},#{phone},#{address},#{imageData,jdbcType=LONGVARBINARY},#{mediaType,jdbcType=VARCHAR},'PENDING_REVIEW')
+    </insert>
+
+    <select id="findEnrollmentPhoto" resultType="java.util.LinkedHashMap">
+        SELECT image_data,media_type FROM merchant_enrollment_request
+        WHERE identity_id=#{identityId} AND status IN ('PENDING_REVIEW','REJECTED')
+    </select>
+
+    <select id="findStorePhoto" resultType="java.util.LinkedHashMap">
+        SELECT image_data,media_type FROM merchant_store_photo WHERE merchant_id=#{merchantId}
+    </select>
+</mapper>

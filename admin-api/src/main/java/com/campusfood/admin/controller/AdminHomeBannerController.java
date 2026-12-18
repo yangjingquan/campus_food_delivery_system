@@ -1,28 +1,37 @@
 package com.campusfood.admin.controller;
 
+import com.campusfood.admin.domain.vo.HomeBannerVo;
+import com.campusfood.admin.service.IAdminService;
+import com.campusfood.admin.service.IHomeBannerService;
 import java.util.List;
-
-import com.campusfood.admin.service.AdminService;
-import com.campusfood.admin.service.HomeBannerService;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+/** 管理员端首页轮播图管理接口。 */
 @RestController
 @RequestMapping("/api/admin/v1/home-banners")
 public class AdminHomeBannerController {
-    private final AdminService admins;
-    private final HomeBannerService banners;
+    private final IAdminService admins;
+    private final IHomeBannerService banners;
 
-    public AdminHomeBannerController(AdminService admins, HomeBannerService banners) {
+    public AdminHomeBannerController(IAdminService admins, IHomeBannerService banners) {
         this.admins = admins;
         this.banners = banners;
     }
 
     @GetMapping
-    public List<HomeBannerService.Banner> list(@RequestHeader(value = "Authorization", required = false) String auth) {
+    public List<HomeBannerVo> list(@RequestHeader(value = "Authorization", required = false) String auth) {
         admins.requirePermission(auth, "home-banner.view");
         return banners.list();
     }

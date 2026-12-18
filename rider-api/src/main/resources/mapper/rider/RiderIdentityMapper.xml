@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campusfood.rider.mapper.RiderIdentityMapper">
+    <select id="findProfileByIdentityId" resultType="java.util.LinkedHashMap">
+        SELECT COALESCE(r.id,i.id) AS id, r.enabled, r.name, r.phone, r.gender, r.availability,
+               r.available_time AS availableTime, r.audit_status AS auditStatus,
+               r.audit_reason AS auditReason, r.joined_at AS joinedAt
+        FROM rider_identity i
+        LEFT JOIN rider r ON r.id=i.rider_id
+        WHERE i.id=#{id}
+    </select>
+
+    <insert id="upsertIdentity">
+        INSERT INTO rider_identity(id,app_id,openid)
+        VALUES(#{id},#{appId},#{openid})
+        ON DUPLICATE KEY UPDATE id=id
+    </insert>
+
+    <select id="lockRiderIdForUpdate" resultType="java.lang.String">
+        SELECT rider_id
+        FROM rider_identity
+        WHERE id=#{id}
+        FOR UPDATE
+    </select>
+
+    <insert id="upsertStudentCard">
+        INSERT INTO rider_student_card(rider_id,media_type,image_data)
+        VALUES(#{riderId},#{mediaType},#{imageData})
+        ON DUPLICATE KEY UPDATE media_type=#{mediaType},image_data=#{imageData}
+    </insert>
+</mapper>

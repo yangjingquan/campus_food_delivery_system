@@ -1,6 +1,7 @@
 package com.campusfood.admin.controller;
 
-import com.campusfood.admin.service.UserDirectoryService;
+import com.campusfood.admin.domain.vo.UserDirectoryPageVo;
+import com.campusfood.admin.service.IUserDirectoryService;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -9,17 +10,18 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+/** 管理员端小程序用户目录查询控制器。 */
 @RestController
 @RequestMapping("/api/admin/v1/users")
 public class AdminUserDirectoryController {
-    private final UserDirectoryService users;
+    private final IUserDirectoryService users;
 
-    public AdminUserDirectoryController(UserDirectoryService users) {
+    public AdminUserDirectoryController(IUserDirectoryService users) {
         this.users = users;
     }
 
     @GetMapping
-    public ResponseEntity<UserDirectoryService.Page> list(
+    public ResponseEntity<UserDirectoryPageVo> list(
             @RequestHeader(value = "Authorization", required = false) String authorization,
             @RequestParam(defaultValue = "") String role,
             @RequestParam(defaultValue = "") String keyword,

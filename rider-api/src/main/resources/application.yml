@@ -27,6 +27,15 @@ spring:
     table: flyway_rider_api_schema_history
     baseline-on-migrate: true
     baseline-version: 0
+mybatis-plus:
+  mapper-locations: classpath*:mapper/**/*Mapper.xml
+  type-aliases-package: com.campusfood.rider.domain
+  configuration:
+    # 查询结果保留空字段，兼容现有接口的返回结构。
+    call-setters-on-nulls: true
+    jdbc-type-for-null: 'NULL'
+    # 事务内按语句读取最新结果，避免重复查询使用会话缓存。
+    local-cache-scope: STATEMENT
 app:
   internal-api-key: ${INTERNAL_API_KEY:}
   wechat-master-key-file: ${WECHAT_MASTER_KEY_FILE:}

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campusfood.merchant.mapper.PrintJobMapper">
+    <select id="lockOwnedOrder" resultType="java.util.LinkedHashMap">
+        SELECT id FROM business_order WHERE id=#{orderId} AND merchant_id=#{merchantId} FOR UPDATE
+    </select>
+
+    <select id="findJobByRequestKey" resultType="java.util.LinkedHashMap">
+        SELECT id,order_id AS orderId,status,message,provider_id AS providerId
+        FROM merchant_print_job WHERE merchant_id=#{merchantId} AND request_key=#{requestKey}
+    </select>
+
+    <select id="findActiveJobs" resultType="java.util.LinkedHashMap">
+        SELECT id FROM merchant_print_job
+        WHERE merchant_id=#{merchantId} AND order_id=#{orderId} AND status IN ('waiting','sending')
+    </select>
+
+    <select id="findLatestJob" resultType="java.util.LinkedHashMap">
+        SELECT id,status,message,provider_id AS providerId,created_at AS createdAt
+        FROM merchant_print_job WHERE merchant_id=#{merchantId} AND order_id=#{orderId}
+        ORDER BY created_at DESC,id DESC LIMIT 1
+    </select>
+
+    <insert id="insertJobIfAbsent">
+        INSERT INTO merchant_print_job(id,merchant_id,order_id,request_key,created_at,updated_at,message)
+        VALUES(#{id},#{merchantId},#{orderId},#{requestKey},#{createdAt},#{updatedAt},'已排队，等待提交打印')
+        ON DUPLICATE KEY UPDATE request_key=request_key
+    </insert>
+
+    <update id="failUnacceptedOrClosedWaitingJobs">
+        UPDATE merchant_print_job j JOIN business_order o ON o.id=j.order_id
+        SET j.status='failed',j.message='订单未接单或已关闭，未提交打印',j.updated_at=#{now}
+        WHERE j.status='waiting' AND (o.fulfill_status='CLOSED' OR (o.accepted=FALSE AND j.created_at&lt;#{cutoff}))
+    </update>
+
+    <select id="listWaitingReadyJobs" resultType="java.util.LinkedHashMap">
+        SELECT j.id,j.merchant_id AS merchantId,j.order_id AS orderId
+        FROM merchant_print_job j JOIN business_order o ON o.id=j.order_id
+        WHERE j.status='waiting' AND o.accepted=TRUE AND o.fulfill_status&lt;&gt;'CLOSED'
+        ORDER BY j.created_at LIMIT 10
+    </select>
+</mapper>

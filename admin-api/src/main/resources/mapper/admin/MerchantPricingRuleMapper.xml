@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campusfood.admin.mapper.MerchantPricingRuleMapper">
+    <select id="listSettlementSnapshots" resultType="java.util.LinkedHashMap">
+        SELECT event_type AS eventType,account_id AS accountId,rule_source AS ruleSource,
+               rule_version AS ruleVersion,CAST(rules AS CHAR) AS ruleDetails,
+               food_base_cents AS foodBaseCents,delivery_base_cents AS deliveryBaseCents,
+               original_delivery_cents AS originalDeliveryCents,food_refunded_cents AS foodRefundedCents,
+               delivery_refunded_cents AS deliveryRefundedCents,food_commission_cents AS foodCommissionCents,
+               delivery_commission_cents AS deliveryCommissionCents,rider_due_cents AS riderDueCents,
+               amount_cents AS amountCents,settled_at AS settledAt,
+               settlement_wait_minutes AS settlementWaitMinutes,eligible_at AS eligibleAt
+        FROM order_settlement_snapshot WHERE order_id=#{orderId} ORDER BY settled_at,event_type
+    </select>
+</mapper>

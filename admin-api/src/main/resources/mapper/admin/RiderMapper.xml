@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campusfood.admin.mapper.RiderMapper">
+    <select id="lockIdentity" resultType="java.lang.String">
+        SELECT id FROM rider_identity WHERE id=#{id} FOR UPDATE
+    </select>
+
+    <insert id="createFinanceAccount">
+        INSERT INTO finance_account(id,name,type,status) VALUES(#{id},#{name},'RIDER','ACCOUNT_ACTIVE')
+    </insert>
+
+    <select id="studentCard" resultType="java.util.LinkedHashMap">
+        SELECT media_type,image_data FROM rider_student_card WHERE rider_id=#{id}
+    </select>
+
+    <update id="resetAuditIfNoStudentCard">
+        UPDATE rider SET audit_status='NOT_ENROLLED',audit_reason=NULL WHERE id=#{id} AND NOT EXISTS
+            (SELECT 1 FROM rider_student_card WHERE rider_id=#{id})
+    </update>
+
+    <select id="lockDeliveringOrder" resultType="java.lang.String">
+        SELECT d.order_id FROM user_order_detail d JOIN business_order o ON o.id=d.order_id
+        WHERE d.pickup_rider_id=#{riderId} AND o.fulfill_status='DELIVERING' LIMIT 1 FOR SHARE
+    </select>
+
+    <update id="unbindIdentity">
+        UPDATE rider_identity SET rider_id=NULL WHERE id=#{identityId}
+    </update>
+
+    <delete id="deleteRiderSessions">
+        DELETE FROM rider_session WHERE rider_id=#{identityId}
+    </delete>
+
+    <delete id="deleteRiderReminderSubscriptions">
+        DELETE FROM rider_reminder_subscription WHERE rider_id=#{identityId}
+    </delete>
+</mapper>

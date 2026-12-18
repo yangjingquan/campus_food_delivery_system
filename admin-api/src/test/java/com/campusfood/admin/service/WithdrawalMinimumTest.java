@@ -1,37 +1,46 @@
 package com.campusfood.admin.service;
 
-import java.util.List;
-import java.util.Map;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.anyLong;
+import static org.mockito.Mockito.anyString;
+import static org.mockito.Mockito.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
-import com.campusfood.admin.dao.FinanceAccountMapper;
-import com.campusfood.admin.dto.MerchantWithdrawalRecipient;
-import com.campusfood.admin.dao.FinanceDebtMapper;
-import com.campusfood.admin.dao.WithdrawalDao;
-import com.campusfood.admin.dao.WithdrawalIntentMapper;
-import com.campusfood.admin.dao.WithdrawalRequestMapper;
-import com.campusfood.admin.dao.WithdrawalTransferMapper;
+import com.campusfood.admin.domain.dto.MerchantWithdrawalRecipient;
+import com.campusfood.admin.mapper.FinanceAccountMapper;
+import com.campusfood.admin.mapper.FinanceDebtMapper;
+import com.campusfood.admin.mapper.WithdrawalIntentMapper;
+import com.campusfood.admin.mapper.WithdrawalMapper;
+import com.campusfood.admin.mapper.WithdrawalRequestMapper;
+import com.campusfood.admin.mapper.WithdrawalTransferMapper;
+import com.campusfood.admin.service.impl.WithdrawalServiceImpl;
 import com.campusfood.domain.BusinessStates.Withdrawal;
 import com.campusfood.domain.BusinessStates.WithdrawalIntent;
 import com.campusfood.domain.BusinessStates.WithdrawalTransfer;
 import com.campusfood.domain.WithdrawalLimits;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
-
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
 
 class WithdrawalMinimumTest {
     private static final String ID = "W" + "a".repeat(32);
     private static final String ACCOUNT = "RIDER_QA";
     private static final String KEY = "rider-test-key";
     private static final Map<String, String> CHANNEL = Map.of("appId", "wx-qa", "merchantNo", "qa-merchant");
-    private final WithdrawalDao db = mock(WithdrawalDao.class);
+    private final WithdrawalMapper db = mock(WithdrawalMapper.class);
     private final FinanceAccountMapper accounts = mock(FinanceAccountMapper.class);
     private final FinanceDebtMapper debts = mock(FinanceDebtMapper.class);
     private final WithdrawalIntentMapper intents = mock(WithdrawalIntentMapper.class);
     private final WithdrawalRequestMapper requests = mock(WithdrawalRequestMapper.class);
     private final WithdrawalTransferMapper transfers = mock(WithdrawalTransferMapper.class);
-    private final WithdrawalService service = new WithdrawalService(db, accounts, debts, intents, requests, transfers);
+    private final IWithdrawalService service = new WithdrawalServiceImpl(db, accounts, debts, intents, requests, transfers);
 
     @Test
     void oneCentIsRejectedBeforeAnyFundsAreFrozen() {

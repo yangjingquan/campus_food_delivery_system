@@ -1,10 +1,9 @@
 package com.campusfood.admin.controller;
 
+import com.campusfood.admin.domain.dto.FoodCategoryRequest;
+import com.campusfood.admin.service.IProductCatalogService;
 import java.util.List;
 import java.util.Map;
-
-import com.campusfood.admin.dto.FoodCategoryRequest;
-import com.campusfood.admin.service.ProductCatalogService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,9 +19,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/admin/v1/food-categories")
 public class AdminFoodCategoryController {
-    private final ProductCatalogService products;
+    private final IProductCatalogService products;
 
-    public AdminFoodCategoryController(ProductCatalogService products) {
+    public AdminFoodCategoryController(IProductCatalogService products) {
         this.products = products;
     }
 

@@ -32,7 +32,8 @@ spring:
     # 已执行的迁移脚本受校验和保护，新增数据库变更应使用新版本脚本。
     enabled: true
 mybatis-plus:
-  mapper-locations: classpath*:mapper/*.xml
+  mapper-locations: classpath*:mapper/**/*Mapper.xml
+  type-aliases-package: com.campusfood.admin.domain
   configuration:
     # 查询结果保留空字段，兼容现有接口的返回结构。
     call-setters-on-nulls: true

@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campusfood.admin.mapper.MiniProgramAccountMapper">
+    <insert id="upsertMerchantIdentity">
+        INSERT INTO merchant_identity(app_id,open_id) VALUES(#{appId},#{openId})
+        ON DUPLICATE KEY UPDATE id=id
+    </insert>
+
+    <select id="lockMerchantIdentityId" resultType="java.lang.Long">
+        SELECT id FROM merchant_identity WHERE app_id=#{appId} AND open_id=#{openId} FOR UPDATE
+    </select>
+
+    <insert id="upsertRiderIdentity">
+        INSERT INTO rider_identity(id,app_id,openid) VALUES(#{id},#{appId},#{openId})
+        ON DUPLICATE KEY UPDATE id=id
+    </insert>
+
+    <select id="lockRiderIdentityId" resultType="java.lang.String">
+        SELECT id FROM rider_identity WHERE app_id=#{appId} AND openid=#{openId} FOR UPDATE
+    </select>
+
+    <select id="findLatestUserAppId" resultType="java.lang.String">
+        SELECT TRIM(user_app_id) FROM wechat_config ORDER BY id DESC LIMIT 1
+    </select>
+
+    <select id="findUserOpenId" resultType="java.lang.String">
+        SELECT openid FROM user_profile WHERE id=#{userId}
+    </select>
+
+    <select id="lockMerchantIdentityProfile" resultType="java.util.LinkedHashMap">
+        SELECT id,merchant_id FROM merchant_identity WHERE id=#{identityId} FOR UPDATE
+    </select>
+
+    <select id="lockRiderIdentityProfile" resultType="java.util.LinkedHashMap">
+        SELECT id,rider_id FROM rider_identity WHERE id=#{identityId} FOR UPDATE
+    </select>
+
+    <select id="listMerchantMembers" resultType="java.util.LinkedHashMap">
+        SELECT CAST(i.id AS CHAR) AS identityId,CAST(u.id AS CHAR) AS userNumber,u.display_name AS nickname
+        FROM merchant_identity i LEFT JOIN user_profile u
+            ON i.app_id=#{appId} AND CAST(u.openid AS BINARY)=CAST(i.open_id AS BINARY)
+        WHERE i.merchant_id=#{merchantId} ORDER BY i.id
+    </select>
+
+    <update id="bindMerchantIdentity">
+        UPDATE merchant_identity SET merchant_id=#{merchantId} WHERE id=#{identityId}
+    </update>
+
+    <update id="bindRiderIdentity">
+        UPDATE rider_identity SET rider_id=#{riderId} WHERE id=#{identityId}
+    </update>
+</mapper>

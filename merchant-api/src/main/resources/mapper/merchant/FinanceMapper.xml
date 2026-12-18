@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campusfood.merchant.mapper.FinanceMapper">
+    <sql id="isWithdrawalApplicant">
+        ((w.applicant_identity_id=i.id AND w.recipient_app_id=i.app_id AND w.recipient_open_id=i.open_id)
+         OR (w.applicant_identity_id IS NULL AND c.app_id=i.app_id AND c.recipient_open_id=i.open_id))
+    </sql>
+
+    <select id="summarizeSales" resultType="java.util.LinkedHashMap">
+        SELECT COUNT(*) AS paidOrders,COALESCE(SUM(paid_cents),0) AS paidCents,
+               COALESCE(SUM(food_cents),0) AS foodCents,COALESCE(SUM(refunded_cents),0) AS refundedCents,
+               COALESCE(SUM(paid_cents-refunded_cents),0) AS netCents
+        FROM business_order WHERE merchant_id=#{merchantId} AND paid_at&gt;=#{from}
+    </select>
+
+    <select id="findMerchantAccount" resultType="java.util.LinkedHashMap">
+        SELECT balance_cents AS availableCents,frozen_cents AS frozenCents
+        FROM finance_account WHERE id=#{merchantId} AND type='MERCHANT'
+    </select>
+
+    <select id="sumMerchantDebt" resultType="java.lang.Long">
+        SELECT COALESCE(SUM(platform_advance_cents-recovered_cents),0)
+        FROM finance_debt WHERE merchant_account_id=#{merchantId}
+    </select>
+
+    <select id="listSettlements" resultType="java.util.LinkedHashMap">
+        SELECT o.id,o.food_cents AS foodCents,o.food_refunded_cents AS foodRefundedCents,
+               COALESCE(r.food_mode,'PERCENTAGE') AS foodRuleMode,
+               COALESCE(r.food_value,d.food_rate_snapshot*100) AS foodRuleValue,
+               o.food_cents-o.food_refunded_cents AS foodBaseCents,
+               COALESCE(s.food_commission_cents,
+                   IF(d.merchant_settled_cents IS NULL,NULL,o.food_cents-o.food_refunded_cents-d.merchant_settled_cents)) AS foodCommissionCents,
+               d.merchant_settled_cents AS settledCents,d.merchant_settled_at AS settledAt,
+               IF(o.refunded_cents&gt;0 AND o.refunded_cents=o.paid_cents,'CLOSED',o.settlement_status) AS status,
+               (CASE WHEN o.fulfill_status='CLOSED' THEN o.last_refund_at ELSE o.completed_at END) AS settlementBaseAt,
+               d.merchant_settlement_wait_minutes AS settlementWaitMinutes,
+               CASE WHEN o.payment_status='PAYMENT_SUCCEEDED' AND NOT o.pending_refund AND NOT o.locking
+                      AND ((o.fulfill_status='COMPLETED' AND o.refunded_cents=0
+                            AND o.refund_status IN ('NO_AFTER_SALE','AFTER_SALE_ENDED'))
+                        OR (o.fulfill_status='CLOSED' AND o.refunded_cents&gt;0 AND o.refunded_cents&lt;o.paid_cents
+                            AND o.refund_status IN ('REFUND_SUCCEEDED','OFFLINE_RESOLVED','AFTER_SALE_ENDED')))
+                    THEN (CASE WHEN o.fulfill_status='CLOSED' THEN o.last_refund_at ELSE o.completed_at END)
+                        + d.merchant_settlement_wait_minutes * 60000 END AS eligibleAt
+        FROM business_order o JOIN user_order_detail d ON d.order_id=o.id
+        LEFT JOIN order_pricing_rule r ON r.order_id=o.id
+        LEFT JOIN order_settlement_snapshot s ON s.order_id=o.id AND s.event_type='settlement_credit'
+        WHERE o.merchant_id=#{merchantId} AND o.paid_at&gt;0 ORDER BY o.paid_at DESC LIMIT 100
+    </select>
+
+    <select id="listDebts" resultType="java.util.LinkedHashMap">
+        SELECT id,order_id AS orderId,rider,rider_due_cents AS riderDueCents,
+               platform_advance_cents AS advanceCents,recovered_cents AS recoveredCents,note
+        FROM finance_debt WHERE merchant_account_id=#{merchantId} ORDER BY id DESC LIMIT 100
+    </select>
+
+    <select id="listLedger" resultType="java.util.LinkedHashMap">
+        SELECT id,event_type AS eventType,reference_id AS referenceId,available_delta AS availableDelta,
+               frozen_delta AS frozenDelta,created_at AS createdAt
+        FROM account_journal WHERE account_id=#{merchantId} ORDER BY id DESC LIMIT 100
+    </select>
+
+    <select id="listWithdrawals" resultType="java.util.LinkedHashMap">
+        SELECT w.id,w.amount_cents AS amountCents,w.created_at AS createdAt,w.reason,
+            CASE WHEN w.status='TRANSFERRING' AND c.channel_state='WAIT_USER_CONFIRM' THEN 'AWAITING_CONFIRMATION'
+                 WHEN w.status='TRANSFERRING' AND c.channel_state='UNKNOWN' THEN 'CONFIRMATION_UNKNOWN'
+                 ELSE w.status END AS status,
+            COALESCE(<include refid="isWithdrawalApplicant"/>,FALSE) AS isApplicant,
+            COALESCE(<include refid="isWithdrawalApplicant"/> AND w.status='TRANSFERRING' AND c.channel_state='WAIT_USER_CONFIRM'
+                AND c.app_id=i.app_id AND c.recipient_open_id=i.open_id
+                AND c.package_info IS NOT NULL AND c.checked_at&gt;=#{cutoff},FALSE) AS canConfirm
+        FROM withdrawal_request w
+        JOIN merchant_identity i ON i.id=#{identityId} AND i.merchant_id=w.account_id
+        LEFT JOIN merchant_transfer_channel c ON c.withdrawal_id=w.id
+        WHERE w.account_id=#{merchantId} AND w.applicant_type='MERCHANT'
+        ORDER BY w.created_at DESC,w.id DESC LIMIT 100
+    </select>
+
+    <select id="findWithdrawalConfirmation" resultType="java.util.LinkedHashMap">
+        SELECT c.app_id AS appId,c.merchant_no AS mchId,c.package_info AS package
+        FROM merchant_transfer_channel c
+        JOIN withdrawal_request w ON w.id=c.withdrawal_id
+        JOIN merchant_identity i ON i.merchant_id=w.account_id
+            AND i.app_id=c.app_id AND i.open_id=c.recipient_open_id
+        WHERE w.id=#{withdrawalId} AND w.account_id=#{merchantId} AND i.id=#{identityId} AND w.applicant_type='MERCHANT'
+            AND <include refid="isWithdrawalApplicant"/> AND w.status='TRANSFERRING' AND c.channel_state='WAIT_USER_CONFIRM'
+            AND c.package_info IS NOT NULL AND c.checked_at&gt;=#{cutoff}
+    </select>
+</mapper>

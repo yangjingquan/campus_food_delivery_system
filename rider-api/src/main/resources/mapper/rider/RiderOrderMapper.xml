@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campusfood.rider.mapper.RiderOrderMapper">
+    <sql id="ownedOrderSelect">
+        SELECT o.id,o.merchant,o.pickup_number AS pickupNumber,o.items,o.id AS code,o.fulfill_status AS status,
+               d.building,d.room,COALESCE(d.order_remark,'') AS remark,
+               GREATEST(0,o.delivery_cents-o.refunded_cents+o.food_refunded_cents) AS feeCents,
+               COALESCE(s.delivery_commission_cents,IF(o.refunded_cents&gt;0 AND o.paid_cents=o.refunded_cents,0,d.rider_commission_cents)) AS commissionCents,
+               COALESCE(s.amount_cents,o.delivery_cents-d.rider_commission_cents) AS dueCents,
+               IF(o.refunded_cents&gt;0 AND o.paid_cents=o.refunded_cents,COALESCE(s.amount_cents,o.delivery_cents-d.rider_commission_cents),0) AS fundedCents,
+               o.paid_at AS paidAt,d.arrived_at AS arrivedAt,
+               d.picked_up_at AS pickedUpAt,o.completed_at AS completedAt,o.closed_at AS closedAt,
+               o.refund_status AS refundStatus,o.last_refund_at AS lastRefundAt,d.rider_settled_at AS settledAt,
+               CASE
+                   WHEN d.rider_settled_at IS NOT NULL THEN 'WITHDRAWABLE'
+                   WHEN o.pending_refund OR o.locking OR o.refund_status NOT IN ('NO_AFTER_SALE','AFTER_SALE_ENDED','REFUND_SUCCEEDED','OFFLINE_RESOLVED') THEN 'SETTLEMENT_HELD'
+                   ELSE 'PENDING_SETTLEMENT'
+               END AS incomeStatus,
+               d.rider_settlement_wait_minutes AS settlementWaitMinutes,
+               CASE WHEN o.payment_status='PAYMENT_SUCCEEDED'
+                    THEN (CASE WHEN o.fulfill_status='CLOSED' THEN o.last_refund_at ELSE o.completed_at END)
+                        + d.rider_settlement_wait_minutes * 60000 END AS eligibleAt
+        FROM business_order o
+        JOIN user_order_detail d ON d.order_id=o.id
+        LEFT JOIN order_settlement_snapshot s ON s.order_id=o.id AND s.event_type='rider_settlement_credit'
+    </sql>
+
+    <select id="listOwnedOrders" resultType="java.util.LinkedHashMap">
+        <include refid="ownedOrderSelect"/>
+        WHERE d.pickup_rider_id=#{rider}
+        <if test="scope == 'active'">
+            AND o.fulfill_status='DELIVERING'
+        </if>
+        <if test="scope == 'history'">
+            AND o.fulfill_status IN ('COMPLETED','CLOSED')
+        </if>
+        ORDER BY d.picked_up_at DESC,o.id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="findOwnedOrder" resultType="java.util.LinkedHashMap">
+        <include refid="ownedOrderSelect"/>
+        WHERE d.pickup_rider_id=#{rider} AND o.id=#{orderId}
+    </select>
+
+    <select id="findActiveContact" resultType="java.util.LinkedHashMap">
+        SELECT d.receiver_name AS receiver,d.phone,
+               d.destination_latitude AS latitude,d.destination_longitude AS longitude
+        FROM user_order_detail d
+        WHERE d.order_id=#{orderId}
+    </select>
+
+    <select id="findCompletedContact" resultType="java.util.LinkedHashMap">
+        SELECT d.receiver_name,d.phone,EXISTS (
+            SELECT 1 FROM rider_delivery_proof p WHERE p.order_id=d.order_id AND p.rider_id=d.pickup_rider_id
+        ) AS deliveryPhotoAvailable
+        FROM user_order_detail d
+        WHERE d.order_id=#{orderId} AND d.pickup_rider_id=#{rider}
+    </select>
+
+    <select id="listOrderProducts" resultType="java.util.LinkedHashMap">
+        SELECT name_snapshot AS name,quantity
+        FROM user_order_item
+        WHERE order_id=#{orderId}
+        ORDER BY id
+    </select>
+
+    <select id="listOrderRefunds" resultType="java.util.LinkedHashMap">
+        SELECT status,amount_cents AS amountCents,created_at AS createdAt,
+               channel_status AS channelStatus,channel_detail AS channelDetail,
+               channel_reason AS reason,offline_actual_at AS actualAt
+        FROM refund_record
+        WHERE order_id=#{orderId}
+        ORDER BY created_at,id
+    </select>
+
+    <select id="listOrderTimeline" resultType="java.util.LinkedHashMap">
+        SELECT note,previous_status AS previousStatus,next_status AS nextStatus,
+               UNIX_TIMESTAMP(created_at)*1000 AS createdAt
+        FROM order_note
+        WHERE order_id=#{orderId} AND actor_code IN ('MERCHANT','RIDER_SCAN','RIDER_DELIVERY')
+        ORDER BY id
+    </select>
+
+    <select id="findDeliveryPhoto" resultType="java.util.LinkedHashMap">
+        SELECT p.photo_data,p.media_type
+        FROM rider_delivery_proof p
+        JOIN business_order o ON o.id=p.order_id
+        JOIN user_order_detail d ON d.order_id=o.id AND d.pickup_rider_id=p.rider_id
+        WHERE o.id=#{orderId} AND p.rider_id=#{rider} AND o.fulfill_status='COMPLETED'
+    </select>
+
+    <select id="findLatestOperationsConfig" resultType="java.util.LinkedHashMap">
+        SELECT id,service_start AS serviceStart,service_end AS serviceEnd,peak_start AS peakStart,
+               peak_end AS peakEnd,regular_batch AS regularBatch,peak_batch AS peakBatch
+        FROM operations_config
+        ORDER BY id DESC
+        LIMIT 1
+    </select>
+
+    <select id="listPeakPeriods" resultType="java.util.LinkedHashMap">
+        SELECT start_time AS start,end_time AS end
+        FROM operations_peak_period
+        WHERE config_id=#{configId}
+        ORDER BY start_time
+    </select>
+
+    <select id="listWaitingOrders" resultType="java.util.LinkedHashMap">
+        SELECT o.merchant,o.id AS code,d.arrived_at AS arrivedAt,
+               d.batch_alert_at AS alertAt
+        FROM business_order o
+        JOIN user_order_detail d ON d.order_id=o.id
+        WHERE o.fulfill_status=#{waitingStatus} AND d.pickup_rider_id IS NULL
+          AND o.pending_refund=FALSE AND o.locking=FALSE
+          AND o.refund_status NOT IN ('REFUND_FAILED','PLATFORM_REVIEW')
+        ORDER BY d.arrived_at,o.id
+        LIMIT 100
+    </select>
+
+    <select id="countWaitingOrders" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM business_order o
+        JOIN user_order_detail d ON d.order_id=o.id
+        WHERE o.fulfill_status=#{waitingStatus} AND d.pickup_rider_id IS NULL
+          AND o.pending_refund=FALSE AND o.locking=FALSE
+          AND o.refund_status NOT IN ('REFUND_FAILED','PLATFORM_REVIEW')
+    </select>
+</mapper>
