@@ -2,7 +2,7 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.campusfood.user.mapper.OrderMapper">
     <select id="listCheckoutMerchantOrders" resultType="java.util.LinkedHashMap">
-        SELECT id,merchant_id AS merchantId,merchant AS merchantName,food_cents AS foodCents,
+        SELECT id,merchant_id AS merchantId,merchant AS merchantName,food_cents AS foodCents,box_fee_cents AS boxFeeCents,
                delivery_cents AS deliveryFeeCents,paid_cents AS amountCents,fulfill_status AS status,
                fulfillment_type AS fulfillmentType,CONCAT('#',IF(fulfillment_type='pickup','Z','W'),pickup_number) AS pickupCode
         FROM business_order
@@ -11,7 +11,7 @@
     </select>
 
     <select id="listPaymentMerchantOrders" resultType="java.util.LinkedHashMap">
-        SELECT id,merchant,food_cents AS foodCents,delivery_cents AS deliveryFeeCents,paid_cents AS amountCents,
+        SELECT id,merchant,food_cents AS foodCents,box_fee_cents AS boxFeeCents,delivery_cents AS deliveryFeeCents,paid_cents AS amountCents,
                fulfill_status AS status,fulfillment_type AS fulfillmentType,
                CONCAT('#',IF(fulfillment_type='pickup','Z','W'),pickup_number) AS pickupCode
         FROM business_order
@@ -38,7 +38,7 @@
             LIMIT #{limit} OFFSET #{offset}
         )
         SELECT e.entry_id AS entryId,o.id,o.payment_id AS paymentId,o.merchant_id AS merchantId,
-               o.merchant AS merchantName,o.items,o.food_cents AS foodCents,o.delivery_cents AS deliveryFeeCents,
+               o.merchant AS merchantName,o.items,o.food_cents AS foodCents,o.box_fee_cents AS boxFeeCents,o.delivery_cents AS deliveryFeeCents,
                o.paid_cents AS paidCents,o.refunded_cents AS refundedCents,o.food_refunded_cents AS foodRefundedCents,
                o.payment_status AS paymentStatus,o.fulfill_status AS fulfillStatus,o.fulfillment_type AS fulfillmentType,
                o.refund_status AS refundStatus,o.settlement_status AS settlementStatus,o.accepted,o.intervene,
@@ -52,7 +52,7 @@
 
     <select id="findOrderDetail" resultType="java.util.LinkedHashMap">
         SELECT o.id,o.payment_id AS paymentId,o.merchant_id AS merchantId,o.merchant AS merchantName,o.items,
-               o.food_cents AS foodCents,o.delivery_cents AS deliveryFeeCents,o.paid_cents AS paidCents,
+               o.food_cents AS foodCents,o.box_fee_cents AS boxFeeCents,o.delivery_cents AS deliveryFeeCents,o.paid_cents AS paidCents,
                o.refunded_cents AS refundedCents,o.food_refunded_cents AS foodRefundedCents,
                o.payment_status AS paymentStatus,o.fulfill_status AS fulfillStatus,o.fulfillment_type AS fulfillmentType,
                o.refund_status AS refundStatus,o.settlement_status AS settlementStatus,o.accepted,
@@ -77,7 +77,7 @@
     </select>
 
     <select id="listOrderDetailItems" resultType="java.util.LinkedHashMap">
-        SELECT id,product_id AS productId,name_snapshot AS name,option_text AS optionText,base_price_cents AS basePriceCents,price_cents AS priceCents,quantity,amount_cents AS amountCents
+        SELECT id,product_id AS productId,name_snapshot AS name,option_text AS optionText,base_price_cents AS basePriceCents,price_cents AS priceCents,box_fee_cents AS boxFeeCents,quantity,amount_cents AS amountCents
         FROM user_order_item
         WHERE order_id=#{orderId}
         ORDER BY id
@@ -85,9 +85,10 @@
 
     <select id="listOrderDetailAftersales" resultType="java.util.LinkedHashMap">
         SELECT r.id,r.reason,r.type,r.amount_cents AS amountCents,r.delivery_refund_cents AS deliveryRefundCents,
+               IF(r.type='full',o.box_fee_cents,0) AS boxRefundCents,
                r.status,r.channel_status AS channelStatus,r.channel_detail AS channelDetail,
                r.channel_reason AS channelReason,r.created_at AS createdAt,COALESCE(x.description,'') AS description
-        FROM refund_record r
+        FROM refund_record r JOIN business_order o ON o.id=r.order_id
         LEFT JOIN user_refund_detail x ON x.refund_id=r.id
         WHERE r.order_id=#{orderId}
         ORDER BY r.created_at DESC
@@ -102,7 +103,7 @@
     </select>
 
     <select id="lockProductForCheckout" resultType="java.util.LinkedHashMap">
-        SELECT p.id,p.merchant_id,m.name AS merchant_name,p.name AS product_name,p.description,p.price_cents,p.option_groups,
+        SELECT p.id,p.merchant_id,m.name AS merchant_name,p.name AS product_name,p.description,p.price_cents,p.box_fee_cents,p.option_groups,
                p.stock,p.reserved,m.business_status,m.minimum_order_cents,m.order_code,m.address
         FROM merchant_product p
         JOIN merchant m ON m.id=p.merchant_id

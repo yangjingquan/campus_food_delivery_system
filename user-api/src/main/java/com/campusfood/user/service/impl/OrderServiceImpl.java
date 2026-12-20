@@ -70,7 +70,7 @@ public class OrderServiceImpl implements IOrderService {
         }
     }
     private record CatalogLine(String productId, String merchantId, String merchantName, String productName,
-                               String description, long priceCents, int stock, int reserved, String businessStatus,
+                               String description, long priceCents, long boxFeeCents, int stock, int reserved, String businessStatus,
                                long minimumOrderCents, long merchantOrderCode, String merchantAddress) {}
     private record OrderLine(CatalogLine product, int quantity, ProductOptions.Quote quote) {}
 
@@ -149,31 +149,39 @@ public class OrderServiceImpl implements IOrderService {
         var pricingByMerchant = orderPricingService.current(grouped.keySet());
         Map<String, Long> subtotals = new LinkedHashMap<>();
         Map<String, Long> deliveryFees = new LinkedHashMap<>();
+        Map<String, Long> boxFees = new LinkedHashMap<>();
+        long boxTotal = 0;
         long foodTotal = 0;
         long deliveryTotal = 0;
         // 起送价按商户拆单后的商品小计校验，先校验再生成支付单或预占库存。
         for (var entry : grouped.entrySet()) {
             long subtotal = 0;
+            long boxFee = 0;
             for (OrderLine line : entry.getValue()) {
+                if (!pickup) {
+                    boxFee = Math.addExact(boxFee, Math.multiplyExact(line.product().boxFeeCents(), line.quantity()));
+                }
                 subtotal = Math.addExact(subtotal, Math.multiplyExact(line.quote().priceCents(), line.quantity()));
             }
             CatalogLine product = entry.getValue().getFirst().product();
             if (!pickup && subtotal < product.minimumOrderCents()) {
                 String minimum = BigDecimal.valueOf(product.minimumOrderCents(), 2).toPlainString();
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    product.merchantName() + " 的商品金额未达到起送价 ¥" + minimum + "（不含配送费）");
+                    product.merchantName() + " 的商品金额未达到起送价 ¥" + minimum + "（不含餐盒费和配送费）");
             }
             subtotals.put(entry.getKey(), subtotal);
+            boxFees.put(entry.getKey(), boxFee);
+            boxTotal = Math.addExact(boxTotal, boxFee);
             foodTotal = Math.addExact(foodTotal, subtotal);
             long delivery = pickup ? 0 : pricingByMerchant.get(entry.getKey()).rules().fee().calculate(subtotal);
             deliveryFees.put(entry.getKey(), delivery);
             deliveryTotal = Math.addExact(deliveryTotal, delivery);
         }
-        long total = Math.addExact(foodTotal, deliveryTotal);
+        long total = Math.addExact(Math.addExact(foodTotal, boxTotal), deliveryTotal);
         Object quoted = body.get("expectedTotalCents");
         if (quoted != null && (!(quoted instanceof Number cents) || cents.longValue() != total
                 || cents.doubleValue() != total)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "商品价格或配送费有变化，请重新确认");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "商品价格、餐盒费或配送费有变化，请重新确认");
         }
         if (total <= 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "订单金额无效");
 
@@ -215,9 +223,10 @@ public class OrderServiceImpl implements IOrderService {
                 int changed = orderMapper.reserveProductStock(reservation.getKey(), reservation.getValue());
                 if (changed != 1) throw new ResponseStatusException(HttpStatus.CONFLICT, "餐品库存刚刚变化，请重新确认");
             }
-            long merchantTotal = Math.addExact(foodCents, deliveryFee);
+            long boxFee = boxFees.get(entry.getKey());
+            long merchantTotal = Math.addExact(Math.addExact(foodCents, boxFee), deliveryFee);
             String orderId = insertMerchantOrder(now, paymentId, first, limit(summary.toString(), 490),
-                foodCents, deliveryFee, merchantTotal, fulfillmentType);
+                foodCents, boxFee, deliveryFee, merchantTotal, fulfillmentType);
             var detail = new UserOrderDetail();
             detail.setOrderId(orderId);
             detail.setUserId(userId);
@@ -247,6 +256,7 @@ public class OrderServiceImpl implements IOrderService {
                 orderItem.setProductId(item.productId());
                 orderItem.setNameSnapshot(item.productName());
                 orderItem.setBasePriceCents(item.priceCents());
+                orderItem.setBoxFeeCents(pickup ? 0L : item.boxFeeCents());
                 orderItem.setOptionText(line.quote().text());
                 orderItem.setPriceCents(line.quote().priceCents());
                 orderItem.setQuantity(line.quantity());
@@ -254,16 +264,16 @@ public class OrderServiceImpl implements IOrderService {
                 orderItemMapper.insert(orderItem);
             }
             merchantOrders.add(Map.of("id", orderId, "merchantId", entry.getKey(), "merchantName", first.merchantName(),
-                "foodCents", foodCents, "deliveryFeeCents", deliveryFee, "amountCents", merchantTotal,
+                "foodCents", foodCents, "boxFeeCents", boxFee, "deliveryFeeCents", deliveryFee, "amountCents", merchantTotal,
                 "status", "PENDING_PAYMENT", "fulfillmentType", fulfillmentType, "itemCount", merchantLines.stream().mapToInt(OrderLine::quantity).sum()));
         }
         return Map.of("payment", Map.of("id", paymentId, "amountCents", total, "status", "UNPAID", "expiresAt", expiresAt.toEpochMilli(), "mode", paymentMode),
-            "merchantOrders", merchantOrders, "foodCents", foodTotal, "deliveryFeeCents", deliveryTotal, "totalCents", total,
+            "merchantOrders", merchantOrders, "foodCents", foodTotal, "boxFeeCents", boxTotal, "deliveryFeeCents", deliveryTotal, "totalCents", total,
             "merchantCount", merchantOrders.size());
     }
 
     private String insertMerchantOrder(Instant now, String paymentId, CatalogLine merchant, String summary,
-            long foodCents, long fee, long total, String fulfillmentType) {
+            long foodCents, long boxFee, long fee, long total, String fulfillmentType) {
         // 商户短码由数据库分配，转为 36 进制后仍一一对应。
         String shortCode = Long.toString(merchant.merchantOrderCode(), 36).toUpperCase(Locale.ROOT);
         String prefix = ORDER_ID_TIME.format(now) + shortCode;
@@ -279,6 +289,7 @@ public class OrderServiceImpl implements IOrderService {
                 order.setMerchant(merchant.merchantName());
                 order.setItems(summary);
                 order.setFoodCents(foodCents);
+                order.setBoxFeeCents(boxFee);
                 order.setDeliveryCents(fee);
                 order.setPaidCents(total);
                 order.setPaymentStatus(Payment.UNPAID.name());
@@ -304,10 +315,11 @@ public class OrderServiceImpl implements IOrderService {
         Map<String, Object> payment = paymentOrderMapper.findSummaryById(paymentId);
         List<Map<String, Object>> orders = orderMapper.listCheckoutMerchantOrders(paymentId);
         long foodCents = orders.stream().mapToLong(row -> ((Number) row.get("foodCents")).longValue()).sum();
+        long boxFeeCents = orders.stream().mapToLong(item -> ((Number) item.get("boxFeeCents")).longValue()).sum();
         long deliveryFeeCents = orders.stream().mapToLong(row -> ((Number) row.get("deliveryFeeCents")).longValue()).sum();
         return Map.of("payment", Map.of("id", payment.get("id"), "amountCents", payment.get("amount_cents"), "status", payment.get("status"),
                 "expiresAt", ((Timestamp) payment.get("expires_at")).getTime(), "mode", payment.get("payment_mode")),
-            "merchantOrders", orders, "foodCents", foodCents, "deliveryFeeCents", deliveryFeeCents,
+            "merchantOrders", orders, "foodCents", foodCents, "boxFeeCents", boxFeeCents, "deliveryFeeCents", deliveryFeeCents,
             "totalCents", ((Number) payment.get("amount_cents")).longValue(), "merchantCount", orders.size());
     }
 
@@ -434,10 +446,11 @@ public class OrderServiceImpl implements IOrderService {
         Map<String, Object> row = paymentRow(userId, paymentId, false);
         List<Map<String, Object>> orders = orderMapper.listPaymentMerchantOrders(paymentId);
         long foodCents = orders.stream().mapToLong(item -> ((Number) item.get("foodCents")).longValue()).sum();
+        long boxFeeCents = orders.stream().mapToLong(item -> ((Number) item.get("boxFeeCents")).longValue()).sum();
         long deliveryFeeCents = orders.stream().mapToLong(item -> ((Number) item.get("deliveryFeeCents")).longValue()).sum();
         return Map.of("id", row.get("id"), "amountCents", row.get("amount_cents"), "status", row.get("status"),
             "expiresAt", ((Timestamp) row.get("expires_at")).getTime(), "mode", row.get("payment_mode"), "merchantOrders", orders,
-            "foodCents", foodCents, "deliveryFeeCents", deliveryFeeCents, "merchantCount", orders.size());
+            "foodCents", foodCents, "boxFeeCents", boxFeeCents, "deliveryFeeCents", deliveryFeeCents, "merchantCount", orders.size());
     }
 
     @Override
@@ -465,7 +478,7 @@ public class OrderServiceImpl implements IOrderService {
         if (orders.size() > 1) {
             entry.put("merchantName", "合并支付 · " + orders.size() + " 家商户");
             entry.put("items", String.join("、", orders.stream().map(row -> (String) row.get("items")).toList()));
-            for (String amount : List.of("foodCents", "deliveryFeeCents", "paidCents")) {
+            for (String amount : List.of("foodCents", "boxFeeCents", "deliveryFeeCents", "paidCents")) {
                 entry.put(amount, orders.stream().mapToLong(row -> ((Number) row.get(amount)).longValue()).sum());
             }
         }
@@ -542,7 +555,7 @@ public class OrderServiceImpl implements IOrderService {
                 String.valueOf(row.get("id")), String.valueOf(row.get("merchant_id")),
                 String.valueOf(row.get("merchant_name")), String.valueOf(row.get("product_name")),
                 row.get("description") == null ? null : row.get("description").toString(),
-                ((Number) row.get("price_cents")).longValue(),
+                ((Number) row.get("price_cents")).longValue(), ((Number) row.getOrDefault("box_fee_cents", 0L)).longValue(),
                 ((Number) row.get("stock")).intValue(),
                 ((Number) row.get("reserved")).intValue(),
                 String.valueOf(row.get("business_status")),

@@ -76,6 +76,8 @@ function review(item, product, total) {
     optionText: changed || !next || next.issue ? summary(previous) : next.optionText,
     priceChange: priceChange ? '价格已调整，原单价 ' + money(item.priceCents) + '，现 ' + money(priceCents) +
       (previous.length ? '。原选择 ' + summary(previous) : '') : '',
+    boxFeeCents: product?.boxFeeCents || 0,
+    boxFeeText: product?.boxFeeCents ? money(product.boxFeeCents) : '',
     priceCents, priceText: money(priceCents), amountText: money(priceCents * item.quantity),
     issue, unavailable: !!issue, canAdd: !issue && total < cap,
     hasQuote: Array.isArray(product?.optionGroups),

@@ -54,7 +54,7 @@ register({
         label: events[item.eventType] || item.eventType,
         amount: ui.money(item.amountCents), food: ui.money(item.foodCents),
         refunded: ui.money(item.foodRefundedCents),
-        foodBase: ui.money(item.foodBaseCents),
+        foodBase: ui.money(item.foodBaseCents), boxFee: ui.money(item.boxFeeCents || 0),
         foodRule: item.foodRuleValue == null ? '' : item.foodRuleMode === 'FIXED'
           ? ui.money(item.foodRuleValue) : item.foodRuleValue / 100 + '%',
         foodCommission: item.foodCommissionCents == null ? '' : ui.money(item.foodCommissionCents),

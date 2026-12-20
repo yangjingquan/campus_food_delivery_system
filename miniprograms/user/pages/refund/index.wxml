@@ -8,6 +8,7 @@
     </view>
     <view class="card">
       <view class="kv"><text class="label">原餐品金额</text><text>{{foodText}}</text></view>
+      <view wx:if="{{boxText}}" class="kv"><text class="label">餐盒费</text><text>{{boxText}}</text></view>
       <view class="kv"><text class="label">配送费</text><text>{{feeText}}</text></view>
       <view class="kv"><text class="label">原订单实付</text><text>{{paidText}}</text></view>
       <view class="kv"><text class="label">累计已退</text><text>{{refundedText}}</text></view>
@@ -46,6 +47,7 @@
       </button>
     </view>
     <view class="hint orange">
+      <view wx:if="{{boxText}}">全额退款退回餐盒费，部分退款不退餐盒费。</view>
       <text wx:if="{{type === 'partial' && returnDeliveryText}}">系统将一并退回配送费 {{returnDeliveryText}}。</text>
       <text>退款成功后，本商户订单关闭并停止后续配送。</text>
     </view>

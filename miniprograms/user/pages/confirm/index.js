@@ -50,10 +50,10 @@ Page({
       this.items = cart.review(basket, Array.from(latest.values(), entry => entry.product)).map(item => ({
         ...item, unavailable: item.unavailable || !merchants.get(item.merchantId)?.open
       }));
-      const fee = merchantId => this.data.pickup ? 0 : cart.feeRule(merchants.get(merchantId), config);
-      const totals = cart.totals(this.items, fee);
+      const fee = merchantId => cart.feeRule(merchants.get(merchantId), config);
+      const totals = cart.totals(this.items, fee, mode);
       const groups = cart.groups(this.items).map(group => {
-        const amounts = cart.totals(group.items, fee);
+        const amounts = cart.totals(group.items, fee, mode);
         const minimum = this.data.pickup ? 0 : (merchants.get(group.merchantId)?.minimumOrderCents || 0);
         const shortfall = minimum - amounts.foodCents;
         return {
@@ -62,6 +62,7 @@ Page({
             ...item, amountText: money(item.priceCents * item.quantity),
             picture: photo(item.photoPath, item.artwork), fallback: illustration(item.artwork)
           })),
+          boxText: amounts.boxFeeCents ? money(amounts.boxFeeCents) : '',
           feeText: money(amounts.deliveryFeeCents),
           orderText: money(amounts.totalCents),
           minimumText: minimum ? money(minimum) : '',
@@ -75,6 +76,7 @@ Page({
         unavailable: this.items.some(item => item.unavailable),
         belowMinimum: groups.some(group => group.shortfallText),
         paymentEnabled: ['mock', 'wechat'].includes(config.paymentMode),
+        boxText: totals.boxFeeCents ? money(totals.boxFeeCents) : '',
         foodText: money(totals.foodCents), feeText: money(totals.deliveryFeeCents), totalText: money(totals.totalCents)
       });
     } catch (error) {

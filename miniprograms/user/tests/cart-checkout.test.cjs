@@ -3,9 +3,9 @@ const assert = require('node:assert/strict');
 
 test('购物车按各商户规则计算配送费，只结算达标商户', async () => {
   const merchants = [
-    { id: 'A', open: true, minimumOrderCents: 1300, products: [{ id: 'pA', priceCents: 1000, availableStock: 5 }] },
-    { id: 'B', open: true, minimumOrderCents: 1800, deliveryFeeRule: { mode: 'PERCENTAGE', value: 1234 }, products: [{ id: 'pB', priceCents: 1800, availableStock: 5 }] },
-    { id: 'C', open: true, minimumOrderCents: 0, deliveryFeeRule: { mode: 'FIXED', value: 125 }, products: [{ id: 'pC', priceCents: 600, availableStock: 5 }] }
+    { id: 'A', open: true, minimumOrderCents: 1300, products: [{ id: 'pA', boxFeeCents: 350, priceCents: 1000, availableStock: 5 }] },
+    { id: 'B', open: true, minimumOrderCents: 1800, deliveryFeeRule: { mode: 'PERCENTAGE', value: 1234 }, products: [{ id: 'pB', boxFeeCents: 100, priceCents: 1800, availableStock: 5 }] },
+    { id: 'C', open: true, minimumOrderCents: 0, deliveryFeeRule: { mode: 'FIXED', value: 125 }, products: [{ id: 'pC', boxFeeCents: 50, priceCents: 600, availableStock: 5 }] }
   ];
   const storage = {
     shoppingCart: merchants.map(merchant => {
@@ -56,7 +56,8 @@ test('购物车按各商户规则计算配送费，只结算达标商户', async
   assert.equal(cart.data.checkoutCount, 2);
   assert.equal(cart.data.foodText, '¥24.00');
   assert.equal(cart.data.feeText, '¥3.47');
-  assert.equal(cart.data.totalText, '¥27.47');
+  assert.equal(cart.data.boxText, '¥1.50');
+  assert.equal(cart.data.totalText, '¥28.97');
   cart.checkout();
   assert.equal(destinations[0], '/pages/confirm/index?merchantIds=B,C');
 
@@ -68,7 +69,7 @@ test('购物车按各商户规则计算配送费，只结算达标商户', async
   assert.deepEqual(confirm.data.groups.map(group => group.feeText), ['¥2.22', '¥1.25']);
   await confirm.submit();
   assert.deepEqual(submissions[0].items, [{ productId: 'pB', quantity: 1 }, { productId: 'pC', quantity: 1 }]);
-  assert.equal(submissions[0].expectedTotalCents, 2747);
+  assert.equal(submissions[0].expectedTotalCents, 2897);
 
   const result = loadPage('../pages/payment-result/index');
   result.paymentId = 'payment';
@@ -86,7 +87,8 @@ test('购物车按各商户规则计算配送费，只结算达标商户', async
   assert.equal(cart.data.checkoutCount, 1);
   assert.equal(cart.data.foodText, '¥20.00');
   assert.equal(cart.data.feeText, '¥4.00');
-  assert.equal(cart.data.totalText, '¥24.00');
+  assert.equal(cart.data.boxText, '¥7.00');
+  assert.equal(cart.data.totalText, '¥31.00');
   cart.checkout();
   assert.equal(destinations[2], '/pages/confirm/index?merchantIds=A');
 

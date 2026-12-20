@@ -570,10 +570,13 @@ public class RefundServiceImpl implements IRefundService {
         long amount = number(refund, "amount_cents");
         long remainingPaid = number(order, "paid_cents") - number(order, "refunded_cents");
         long remainingFood = number(order, "food_cents") - number(order, "food_refunded_cents");
-        long delivery = "partial".equals(refund.get("type")) ? number(refund, "delivery_refund_cents")
-            : amount - Math.min(amount, remainingFood);
-        long foodRefund = amount - delivery;
+        // 部分退款只退餐品及符合条件的配送费。剩余全退时才退回整笔餐盒费。
+        boolean full = "full".equals(refund.get("type"));
+        long boxRefund = full ? number(order, "box_fee_cents") : 0;
+        long delivery = full ? deliveryRefund(order, true) : number(refund, "delivery_refund_cents");
+        long foodRefund = amount - delivery - boxRefund;
         if (amount <= 0 || amount > remainingPaid || foodRefund < 0 || foodRefund > remainingFood
+                || (full && (amount != remainingPaid || foodRefund != remainingFood))
                 || delivery > deliveryRefund(order, true)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "退款金额状态已变化，不能完成本次退款");
         }

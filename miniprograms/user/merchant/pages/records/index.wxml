@@ -22,6 +22,7 @@
       <block wx:elif="{{kind === 'settlements'}}">
         <view class="row summary"><text class="section">订单结算</text><text class="badge {{item.status === 'PENDING_CREDIT' ? 'warn' : ''}}">{{states.label(item.status)}}</text></view>
         <view class="kv"><text>餐品实付</text><text>{{item.food}}</text></view>
+        <view class="kv" wx:if="{{item.boxFeeCents}}"><text>餐盒费（免抽成）</text><text>{{item.boxFee}}</text></view>
         <view class="kv"><text>餐品已退款</text><text>{{item.refunded}}</text></view>
         <view wx:if="{{item.foodRefundedCents}}" class="kv"><text>剩余餐品金额</text><text>{{item.foodBase}}</text></view>
         <view wx:if="{{item.settlementBaseAt}}" class="kv"><text>结算计时起点</text><text>{{item.time}}</text></view>

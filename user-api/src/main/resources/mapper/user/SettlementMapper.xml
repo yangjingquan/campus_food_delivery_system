@@ -35,7 +35,7 @@
     </select>
 
     <select id="lockDueMerchantOrder" resultType="java.util.LinkedHashMap">
-        SELECT o.merchant_id,o.food_cents,o.delivery_cents,o.paid_cents,o.refunded_cents,o.food_refunded_cents,
+        SELECT o.merchant_id,o.food_cents,o.box_fee_cents,o.delivery_cents,o.paid_cents,o.refunded_cents,o.food_refunded_cents,
                d.rider_commission_cents,d.merchant_settlement_wait_minutes AS wait_minutes,
                <include refid="merchantEligibleAt"/> AS eligible_at
         <include refid="merchantEligibleFrom"/>
@@ -75,7 +75,7 @@
     </select>
 
     <select id="lockDueRiderOrder" resultType="java.util.LinkedHashMap">
-        SELECT o.merchant_id,o.merchant,o.rider,o.food_cents,o.delivery_cents,o.paid_cents,o.refunded_cents,
+        SELECT o.merchant_id,o.merchant,o.rider,o.food_cents,o.box_fee_cents,o.delivery_cents,o.paid_cents,o.refunded_cents,
                o.food_refunded_cents,d.pickup_rider_id,d.rider_commission_cents,
                d.rider_settlement_wait_minutes AS wait_minutes,
                <include refid="riderEligibleAt"/> AS eligible_at

@@ -46,6 +46,7 @@ register({
       };
       this.setData({
         ticket, canPrint, store: { name: ticket.merchantName },
+        boxFee: !ticket.pickup && ticket.boxFeeCents ? ui.money(ticket.boxFeeCents) : '',
         paid: ui.money(ticket.paidCents), fee: ui.money(ticket.deliveryCents),
         printLabel: printLabels[printing.status] || '请刷新状态',
         printPending: ['waiting', 'sending'].includes(printing.status),
@@ -78,12 +79,13 @@ register({
     });
   },
   copy() {
-    const { ticket, store, fee, paid, lines } = this.data;
+    const { ticket, store, fee, boxFee, paid, lines } = this.data;
     const pickupCode = ticket.pickupCode ? [ticket.pickupCode] : [];
     const items = lines.map(item => item.name + '  ' + item.unitPrice + ' × ' + item.quantity + '  ' + item.amount + (item.optionText ? '\n  ' + item.optionText : ''));
     wx.setClipboardData({
       data: [store.name, ...pickupCode, ...(ticket.pickup ? ['到店自取'] : []),
         '订单号 ' + ticket.id, '名称  单价  数量  金额', ...items, '----------------',
+        ...(boxFee ? ['餐盒费 ' + boxFee] : []),
         ...(ticket.pickup ? [] : ['配送费 ' + fee]), '总金额 ' + paid,
         (ticket.pickup ? '取餐地点 ' : '送货地址 ') + ticket.address, '下单时间 ' + ticket.createdTime,
         ...(ticket.code ? ['领取码 ' + ticket.code] : [])].join('\n')

@@ -51,7 +51,9 @@ Page({
         ? cachedPhoto.path : '';
       if (!photoPath) this.deliveryPhoto = null;
       const phone = String(data.phone ?? '').trim().match(/^(\d{3})[\d*]{4}(\d{4})$/);
-      const items = (data.items || []).map(item => ({ ...item, amountText: money(item.amountCents) }));
+      const items = (data.items || []).map(item => ({
+        ...item, amountText: money(item.amountCents), boxUnitText: item.boxFeeCents ? money(item.boxFeeCents) : ''
+      }));
       const aftersales = (data.aftersales || []).map(item => ({ ...item, amountText: money(item.amountCents) }));
       const canCallMerchant = !!(data.merchantPhone && !/\*/.test(data.merchantPhone));
       const canCallRider = !!(data.riderPhone && !/\*/.test(data.riderPhone));
@@ -65,7 +67,7 @@ Page({
           : pickup && data.fulfillStatus === 'COMPLETED' ? '商户已确认取餐。' : statusNotes[data.fulfillStatus] || '',
         paidAtText: time(data.paidAt),
         refund: availability(data), amountText: money(data.paidCents), foodText: money(data.foodCents),
-        feeText: money(data.deliveryFeeCents), refundedText: money(data.refundedCents)
+        boxText: data.boxFeeCents ? money(data.boxFeeCents) : '', feeText: money(data.deliveryFeeCents), refundedText: money(data.refundedCents)
       });
       if (showDeliveryPhoto && !photoPath) await this.loadDeliveryPhoto();
     } catch (error) {

@@ -22,6 +22,7 @@ interface ProductRow {
   category: string
   description: string
   priceCents: number
+  boxFeeCents: number
   stock: number
   reserved: number
   availableStock: number
@@ -62,7 +63,7 @@ const categories = ref<FoodCategory[]>([])
 const approvedMerchants = computed(() => merchants.value.filter(store => store.auditStatus === 'APPROVED'))
 const form = reactive({
   merchantId: '', name: '', category: '', description: '',
-  price: undefined as number | undefined, stock: 0 as number | undefined,
+  price: undefined as number | undefined, boxFee: 0 as number | undefined, stock: 0 as number | undefined,
 })
 const imageUpload = ref<UploadInstance>()
 const selectedImage = ref<File>()
@@ -125,7 +126,8 @@ async function openEditor(product?: ProductRow) {
   Object.assign(form, {
     merchantId: product?.merchantId || approvedMerchants.value.find(store => store.id === merchantId.value)?.id || '',
     name: product?.name || '', category: product?.category || '', description: product?.description || '',
-    price: product ? product.priceCents / 100 : undefined, stock: product?.stock ?? 0,
+    price: product ? product.priceCents / 100 : undefined,
+    boxFee: (product?.boxFeeCents ?? 0) / 100, stock: product?.stock ?? 0,
   })
   editorOpen.value = true
   try {
@@ -156,10 +158,12 @@ const selectImage: UploadProps['onChange'] = ({ raw: file }) => {
 async function saveProduct() {
   if (saving.value) return
   const priceCents = Math.round(Number(form.price) * 100)
+  const boxFeeCents = Math.round(Number(form.boxFee) * 100)
   const stock = form.stock
   if (!form.merchantId || !form.name.trim() || !form.category || !Number.isInteger(priceCents) || priceCents < 1
+      || !Number.isInteger(boxFeeCents) || boxFeeCents < 0 || boxFeeCents > 10_000_000
       || stock === undefined || !Number.isInteger(stock) || stock < 0 || (!editing.value && !selectedImage.value)) {
-    ElMessage.warning('请填写商品资料、有效价格和库存，并为新增商品选择图片')
+    ElMessage.warning('请填写商品资料、有效价格、餐盒费和库存，并为新增商品选择图片')
     return
   }
   saving.value = true
@@ -169,7 +173,7 @@ async function saveProduct() {
     await adminApi.saveProduct({
       merchantId: form.merchantId, name: form.name.trim(), category: form.category, description: form.description.trim(),
       optionGroups: optionEditor.value!.read(), editVersion: editing.value?.editVersion ?? 0,
-      priceCents, stock, previousStock: editing.value?.stock ?? 0, image,
+      priceCents, boxFeeCents, stock, previousStock: editing.value?.stock ?? 0, image,
     }, editedId)
     if (editedId && image) photoRevisions[editedId] = (photoRevisions[editedId] ?? 0) + 1
     editorOpen.value = false
@@ -332,6 +336,9 @@ onUnmounted(() => {
       <el-table-column label="单价" width="110" align="right">
         <template #default="scope"><strong class="product-price">{{ money(Number(scope.row.priceCents || 0)) }}</strong></template>
       </el-table-column>
+      <el-table-column label="餐盒费/份" width="108" align="right">
+        <template #default="scope">{{ money(scope.row.boxFeeCents ?? 0) }}</template>
+      </el-table-column>
       <el-table-column label="库存" width="150" align="center">
         <template #default="scope">
           <div class="stock-cell"><strong>{{ scope.row.availableStock }}</strong><span>/ {{ scope.row.stock }}</span></div>
@@ -389,6 +396,10 @@ onUnmounted(() => {
       </el-form-item>
       <el-form-item label="基础售价（元）" required>
         <el-input-number v-model="form.price" :min="0.01" :max="100000" :precision="2" :step="0.01" />
+      </el-form-item>
+      <el-form-item label="外卖餐盒费（元/份）" required>
+        <el-input-number v-model="form.boxFee" :min="0" :max="100000" :precision="2" :step="0.01" />
+        <span class="muted" style="margin-left: 12px">设为 0 表示免费，到店自取免收。</span>
       </el-form-item>
       <el-form-item label="库存" required>
         <el-input-number v-model="form.stock" :min="editing?.reserved ?? 0" :max="1000000" :precision="0" />

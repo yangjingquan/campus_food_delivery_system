@@ -40,6 +40,7 @@ export interface Order {
   rider: string
   items: string
   foodCents: number
+  boxFeeCents: number
   deliveryCents: number
   paidCents: number
   refundedCents: number

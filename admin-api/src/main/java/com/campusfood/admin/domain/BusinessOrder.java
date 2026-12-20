@@ -16,6 +16,7 @@ public class BusinessOrder {
     private String rider;
     private String items;
     private Long foodCents;
+    private Long boxFeeCents;
     private Long deliveryCents;
     private Long paidCents;
     private Long refundedCents;

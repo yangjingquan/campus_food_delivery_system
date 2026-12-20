@@ -8,4 +8,5 @@ user-api/src/test/java/**/*
 !user-api/src/test/java/
 !user-api/src/test/java/**/
 !user-api/src/test/java/com/campusfood/user/service/ProductOptionsCheckoutTest.java
+!user-api/src/test/java/com/campusfood/user/service/BoxFeeRefundTest.java
 user-api/target/*

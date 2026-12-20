@@ -14,7 +14,7 @@ import org.apache.ibatis.annotations.Param;
 public interface AdminMapper extends BaseMapper<AdminUser> {
     @org.apache.ibatis.annotations.Select("""
         SELECT name_snapshot AS name, base_price_cents AS basePriceCents, option_text AS optionText,
-               quantity, price_cents AS priceCents, amount_cents AS amountCents
+               quantity, price_cents AS priceCents, box_fee_cents AS boxFeeCents, amount_cents AS amountCents
         FROM user_order_item WHERE order_id=#{id} ORDER BY id
         """)
     List<Map<String, Object>> orderLines(@Param("id") String id);

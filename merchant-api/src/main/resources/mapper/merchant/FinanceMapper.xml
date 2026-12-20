@@ -8,6 +8,7 @@
 
     <select id="summarizeSales" resultType="java.util.LinkedHashMap">
         SELECT COUNT(*) AS paidOrders,COALESCE(SUM(paid_cents),0) AS paidCents,
+               COALESCE(SUM(box_fee_cents),0) AS boxFeeCents,
                COALESCE(SUM(food_cents),0) AS foodCents,COALESCE(SUM(refunded_cents),0) AS refundedCents,
                COALESCE(SUM(paid_cents-refunded_cents),0) AS netCents
         FROM business_order WHERE merchant_id=#{merchantId} AND paid_at&gt;=#{from}
@@ -24,12 +25,12 @@
     </select>
 
     <select id="listSettlements" resultType="java.util.LinkedHashMap">
-        SELECT o.id,o.food_cents AS foodCents,o.food_refunded_cents AS foodRefundedCents,
+        SELECT o.id,IF(o.refunded_cents=o.paid_cents,0,o.box_fee_cents) AS boxFeeCents,o.food_cents AS foodCents,o.food_refunded_cents AS foodRefundedCents,
                COALESCE(r.food_mode,'PERCENTAGE') AS foodRuleMode,
                COALESCE(r.food_value,d.food_rate_snapshot*100) AS foodRuleValue,
                o.food_cents-o.food_refunded_cents AS foodBaseCents,
                COALESCE(s.food_commission_cents,
-                   IF(d.merchant_settled_cents IS NULL,NULL,o.food_cents-o.food_refunded_cents-d.merchant_settled_cents)) AS foodCommissionCents,
+                   IF(d.merchant_settled_cents IS NULL,NULL,o.food_cents-o.food_refunded_cents+o.box_fee_cents-d.merchant_settled_cents)) AS foodCommissionCents,
                d.merchant_settled_cents AS settledCents,d.merchant_settled_at AS settledAt,
                IF(o.refunded_cents&gt;0 AND o.refunded_cents=o.paid_cents,'CLOSED',o.settlement_status) AS status,
                (CASE WHEN o.fulfill_status='CLOSED' THEN o.last_refund_at ELSE o.completed_at END) AS settlementBaseAt,

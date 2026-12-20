@@ -17,6 +17,7 @@ register({
       this.setData({
         order, remaining, foodRemaining,
         amounts: {
+          boxFee: ui.money(order.boxFeeCents || 0),
           paid: ui.money(order.paidCents), delivery: ui.money(order.deliveryCents),
           food: ui.money(order.foodCents), refunded: ui.money(order.refundedCents),
           remaining: ui.money(remaining), foodRemaining: ui.money(foodRemaining),
@@ -28,6 +29,7 @@ register({
         lines: order.lines.map(item => ({ ...item, amount: ui.money(item.amountCents) })),
         aftersales: order.aftersales.map(item => ({
           ...item, amount: ui.money(item.amountCents),
+          boxRefund: item.boxRefundCents ? ui.money(item.boxRefundCents) : '',
           deliveryRefund: item.deliveryRefundCents ? ui.money(item.deliveryRefundCents) : '',
           time: ui.date(item.createdAt),
           offlineTime: item.offlineActualAt ? ui.date(item.offlineActualAt) : ''

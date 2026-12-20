@@ -9,7 +9,7 @@ register({
   ...optionEditor.editor,
   data: {
     loading: true, groups: [], categories: [], categoryIndex: 0,
-    form: { name: '', category: '', description: '', stock: '', price: '', available: true }
+    form: { name: '', category: '', description: '', stock: '', price: '', boxFee: '0.00', available: true }
   },
   onLoad(options) {
     this.id = options.id || '';
@@ -37,7 +37,8 @@ register({
         categories,
         categoryIndex: Math.max(0, categories.indexOf(item.category)),
         form: {
-          ...item, price: (item.priceCents / 100).toFixed(2), stock: String(item.stock)
+          ...item, boxFee: ((item.boxFeeCents || 0) / 100).toFixed(2),
+          price: (item.priceCents / 100).toFixed(2), stock: String(item.stock)
         },
         history: history.map(row => ({ ...row, time: ui.date(row.createdAt) }))
       });
@@ -80,13 +81,14 @@ register({
   save() {
     if (this.data.choosingPhoto) return;
     ui.action(this, async () => {
-      const { name, category, description, stock, price, available } = this.data.form;
+      const { name, category, description, stock, price, boxFee, available } = this.data.form;
       if (!name.trim() || !category.trim()) throw new Error('请填写商品名称并选择分类');
       if (!/^\d{1,7}$/.test(stock)) throw new Error('库存须为非负整数');
       if (!this.id && !this.image) throw new Error('请上传一张商品图片');
       const body = {
         optionGroups: optionEditor.serialize(this.data.groups), editVersion: this.data.form.editVersion || 0,
-        name, category, description, stock: Number(stock), priceCents: ui.cents(price), available
+        name, category, description, stock: Number(stock), priceCents: ui.cents(price),
+        boxFeeCents: ui.cents(boxFee, true), available
       };
       if (this.image) body.image = this.image;
       if (this.id) body.previousStock = this.previousStock;

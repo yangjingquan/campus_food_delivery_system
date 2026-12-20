@@ -20,6 +20,7 @@
           <text>{{item.name}}</text><text>{{item.unitPrice}}</text><text>{{item.quantity}}</text><text>{{item.amount}}</text>
         </view><view wx:if="{{item.optionText}}" class="hint">{{item.optionText}}</view></block>
       </view>
+      <view wx:if="{{boxFee}}" class="kv"><text>餐盒费</text><text>{{boxFee}}</text></view>
       <view wx:if="{{!ticket.pickup}}" class="kv"><text>配送费</text><text>{{fee}}</text></view>
       <view class="kv"><text>总金额</text><text class="price">{{paid}}</text></view>
       <view class="kv"><text>{{ticket.pickup ? '取餐地点' : '送货地址'}}</text><text>{{ticket.address}}</text></view>

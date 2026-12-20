@@ -28,7 +28,8 @@ public interface BusinessOrderMapper extends BaseMapper<BusinessOrder> {
 
     default List<Map<String, Object>> lockForCompleteRefund(String orderId) {
         return selectMaps(Wrappers.<BusinessOrder>lambdaQuery()
-                .select(BusinessOrder::getPaidCents, BusinessOrder::getFoodCents, BusinessOrder::getDeliveryCents,
+                .select(BusinessOrder::getPaidCents, BusinessOrder::getFoodCents,
+                        BusinessOrder::getBoxFeeCents, BusinessOrder::getDeliveryCents,
                         BusinessOrder::getRefundedCents, BusinessOrder::getFoodRefundedCents,
                         BusinessOrder::getAccepted, BusinessOrder::getFulfillStatus)
                 .eq(BusinessOrder::getId, orderId)

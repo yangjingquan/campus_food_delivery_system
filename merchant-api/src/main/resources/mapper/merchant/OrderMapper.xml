@@ -2,7 +2,7 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.campusfood.merchant.mapper.OrderMapper">
     <sql id="orderBaseSelect">
-        SELECT o.id,o.payment_id AS paymentId,o.items,o.food_cents AS foodCents,o.delivery_cents AS deliveryCents,
+        SELECT o.id,o.payment_id AS paymentId,o.items,o.food_cents AS foodCents,o.box_fee_cents AS boxFeeCents,o.delivery_cents AS deliveryCents,
                o.paid_cents AS paidCents,o.refunded_cents AS refundedCents,o.food_refunded_cents AS foodRefundedCents,
                IF(d.pickup_rider_id IS NULL,GREATEST(0,o.delivery_cents-o.refunded_cents+o.food_refunded_cents),0) AS partialDeliveryRefundCents,
                (d.rider_settled_at IS NOT NULL OR d.merchant_settled_at IS NOT NULL
@@ -22,7 +22,8 @@
 
     <sql id="refundBaseSelect">
         SELECT r.id,r.order_id AS orderId,r.type,r.reason,r.amount_cents AS amountCents,r.delivery_refund_cents AS deliveryRefundCents,
-               r.amount_cents-r.delivery_refund_cents AS foodRefundCents,r.status,
+               IF(r.type='full',o.box_fee_cents,0) AS boxRefundCents,
+               r.amount_cents-r.delivery_refund_cents-IF(r.type='full',o.box_fee_cents,0) AS foodRefundCents,r.status,
                r.channel_status AS channelStatus,r.channel_detail AS channelDetail,r.channel_reason AS channelReason,r.created_at AS createdAt,
                r.offline_channel AS offlineChannel,r.offline_actual_at AS offlineActualAt,
                COALESCE(x.description,'') AS description,
@@ -65,7 +66,7 @@
     </select>
 
     <select id="listOrderItems" resultType="java.util.LinkedHashMap">
-        SELECT name_snapshot AS name,option_text AS optionText,base_price_cents AS basePriceCents,quantity,price_cents AS priceCents,amount_cents AS amountCents
+        SELECT name_snapshot AS name,option_text AS optionText,base_price_cents AS basePriceCents,quantity,price_cents AS priceCents,box_fee_cents AS boxFeeCents,amount_cents AS amountCents
         FROM user_order_item WHERE order_id=#{orderId} ORDER BY id
     </select>
 

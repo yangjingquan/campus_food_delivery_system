@@ -50,6 +50,13 @@ function pageFor(printing, extra = {}) {
   return { page, calls, printRequests };
 }
 
+test('外卖小票单列餐盒费和配送费', async () => {
+  const { page, calls } = pageFor(undefined, { boxFeeCents: 50, paidCents: 1550 });
+  await page.refresh();
+  page.copy();
+  assert.match(calls.at(-1), /餐盒费 ¥0\.50\n配送费 ¥2\.00\n总金额 ¥15\.50/);
+});
+
 test('复制小票逐行保留同一餐品的不同口味和加价', async () => {
   const { page, calls } = pageFor(undefined, { lines: [
     { name: '麻辣烫', optionText: '口味：微辣 · 炸串：菜卷(+¥2.00)', priceCents: 1600, quantity: 2, amountCents: 3200 },

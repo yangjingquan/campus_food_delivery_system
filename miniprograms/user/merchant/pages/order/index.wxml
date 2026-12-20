@@ -32,6 +32,7 @@
       <view class="section">餐品与费用</view>
       <view wx:for="{{lines}}" wx:key="index" class="kv"><view class="flex">{{item.name}} × {{item.quantity}}<view wx:if="{{item.optionText}}" class="hint">{{item.optionText}}</view></view><text>{{item.amount}}</text></view>
       <view class="kv fee-start"><text>餐品小计</text><text>{{amounts.food}}</text></view>
+      <view wx:if="{{order.boxFeeCents}}" class="kv"><text>餐盒费</text><text>{{amounts.boxFee}}</text></view>
       <view wx:if="{{order.fulfillmentType !== 'pickup'}}" class="kv"><text>配送费</text><text>{{amounts.delivery}}</text></view>
       <view class="kv"><text>实付</text><text class="price">{{amounts.paid}}</text></view>
       <view class="kv"><text>已退款</text><text>{{amounts.refunded}}</text></view>
@@ -51,6 +52,7 @@
         <view>{{item.reason}}</view>
         <view wx:if="{{item.description}}" class="hint">补充说明：{{item.description}}</view>
         <view class="hint">{{item.time}} · {{item.channelStatus === 'LEGACY_DETAIL' ? item.channelDetail : states.label(item.channelStatus)}}</view>
+        <view wx:if="{{item.boxRefund}}" class="hint">含退回餐盒费 {{item.boxRefund}}</view>
         <view wx:if="{{item.deliveryRefund}}" class="hint">含退回配送费 {{item.deliveryRefund}}</view>
         <button wx:if="{{item.hasPhoto}}" class="btn plain separator" data-id="{{item.id}}" bindtap="previewAftersalePhoto" hover-class="pressed">查看顾客问题凭证图</button>
         <view wx:if="{{item.channelReason}}" class="notice">{{item.channelReason}}</view>
@@ -79,6 +81,7 @@
     </view>
     <block wx:if="{{refundForm.action === 'negotiate' || refundForm.action === 'approve'}}">
       <view class="hint">剩余实付 {{amounts.remaining}} · 餐品可退 {{amounts.foodRemaining}}</view>
+      <view wx:if="{{order.boxFeeCents}}" class="hint">退剩余实付时一并退回餐盒费，部分退款不退餐盒费。</view>
       <text class="label">退款类型</text>
       <picker range="{{['退剩余实付', '部分退款']}}" value="{{refundForm.type === 'partial' ? 1 : 0}}" bindchange="type">
         <view class="field">{{refundForm.type === 'partial' ? '部分退款' : '退剩余实付'}}</view>

@@ -13,6 +13,7 @@ public class UserOrderItem {
     private String productId;
     private String nameSnapshot;
     private Long priceCents;
+    private Long boxFeeCents;
     private Long basePriceCents;
     private String optionText;
 
@@ -31,6 +32,8 @@ public class UserOrderItem {
     public void setProductId(String productId) { this.productId = productId; }
     public String getNameSnapshot() { return nameSnapshot; }
     public void setNameSnapshot(String nameSnapshot) { this.nameSnapshot = nameSnapshot; }
+    public Long getBoxFeeCents() { return boxFeeCents; }
+    public void setBoxFeeCents(Long value) { boxFeeCents = value; }
     public Long getPriceCents() { return priceCents; }
     public void setPriceCents(Long priceCents) { this.priceCents = priceCents; }
     public Integer getQuantity() { return quantity; }

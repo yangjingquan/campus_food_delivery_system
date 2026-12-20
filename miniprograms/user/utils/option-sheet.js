@@ -9,6 +9,7 @@ function sheet(product, selected, line, preview = false) {
   return {
     ...result, product, selected, quantity, preview, editing: !!line,
     picture: product.picture || photo(product.photoPath, product.artwork),
+    boxFeeText: product.boxFeeCents ? money(product.boxFeeCents) : '',
     unit: money(result.priceCents), total: money(result.priceCents * quantity)
   };
 }
@@ -70,10 +71,11 @@ const actions = {
       const row = this.editingLine && findRow(items, { key: this.editingLine.lineKey, id: product.id });
       if (this.editingLine && (!row || row.quantity !== current.quantity)) throw new Error('购物车已变化，请重新打开');
       const checked = options.review({ priceCents: current.priceCents, choices: current.choices }, product, 0);
-      if (checked.issue || checked.priceChange) {
+      const boxChanged = mode !== 'pickup' && (product.boxFeeCents || 0) !== (current.product.boxFeeCents || 0);
+      if (checked.issue || checked.priceChange || boxChanged) {
         const valid = availableSelections(product, current.choices);
         this.setData({ optionSheet: sheet(product, valid, row) });
-        throw new Error(checked.issue || checked.priceChange);
+        throw new Error(checked.issue || checked.priceChange || '餐盒费已调整，请重新确认');
       }
       if (cart.count(items, product.id) + (row ? 0 : 1) > Math.min(99, product.availableStock)) {
         throw new Error('库存不足或超过 99 份，请先减量');

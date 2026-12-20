@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 test('扫码自取走单店免配送结算，发起一次支付并保留外卖购物车', async () => {
-  const product = { id: 'P1', name: '拌面', priceCents: 700, availableStock: 5 };
+  const product = { id: 'P1', name: '拌面', priceCents: 700, boxFeeCents: 150, availableStock: 5 };
   const merchant = {
     id: 'M03', name: '店铺', address: '学校东门', open: true,
     minimumOrderCents: 1500, deliveryFeeCents: 400, products: [product]

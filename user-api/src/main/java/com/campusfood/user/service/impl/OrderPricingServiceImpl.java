@@ -61,7 +61,8 @@ public class OrderPricingServiceImpl implements IOrderPricingService {
 
     @Override
     public OrderSettlement settlement(String id, Map<String, Object> order) {
-        return new OrderSettlement(applied(id), number(order, "food_cents"), number(order, "delivery_cents"),
+        return new OrderSettlement(applied(id), number(order, "food_cents"), number(order, "box_fee_cents"),
+            number(order, "delivery_cents"),
             number(order, "paid_cents"), number(order, "refunded_cents"), number(order, "food_refunded_cents"),
             order.get("rider_commission_cents") instanceof Number n ? n.longValue() : null);
     }

@@ -23,7 +23,7 @@
       <text class="small" wx:else>到店取餐 · 免配送费</text>
       <text class="pill" wx:if="{{!merchant.open}}">打烊</text>
     </view>
-    <view wx:if="{{fulfillmentType === 'delivery' && merchant.minimumOrderCents > 0}}" class="small">商品满 {{merchant.minimumOrderText}} 起送，不含配送费</view>
+    <view wx:if="{{fulfillmentType === 'delivery' && merchant.minimumOrderCents > 0}}" class="small">商品满 {{merchant.minimumOrderText}} 起送，不含餐盒费和配送费</view>
     <view class="hint {{merchant.open ? 'green' : 'orange'}}">
       {{merchant.open ? (fulfillmentType === 'pickup' ? '餐品做好后，凭取餐号到店领取。' : '商户做好后送至校园暂存点，再分批配送到寝室。') : '商户已打烊，餐品可浏览。'}}
     </view>
@@ -49,6 +49,7 @@
           <view class="row food-price-row">
             <view class="product-pricing">
               <view class="price">{{item.priceText}}</view>
+              <view class="small" wx:if="{{fulfillmentType === 'delivery' && item.boxFeeText}}">餐盒费 {{item.boxFeeText}}/份</view>
               <view wx:if="{{item.availableStock && !item.soldOut}}" class="small">剩余 {{item.availableStock}} 份</view>
             </view>
             <button wx:if="{{item.needsReview}}" class="os-choose" bindtap="toggleCartDrawer">调整已选</button>
@@ -84,6 +85,7 @@
               <view wx:if="{{item.issue || item.priceChange}}" class="os-details os-warning">{{item.issue || item.priceChange}}</view>
               <button wx:if="{{item.configurable}}" class="os-edit" data-id="{{item.productId}}" data-key="{{item.lineKey}}" data-edit="1" bindtap="chooseOptions">重选</button>
               <button class="os-edit" data-key="{{item.lineKey}}" data-id="{{item.productId}}" data-remove="1" bindtap="changeLine">移除</button>
+              <view class="small" wx:if="{{fulfillmentType === 'delivery' && item.boxFeeText}}">餐盒费 {{item.boxFeeText}}/份</view>
               <view class="price cart-drawer-price">{{item.priceText}}<text wx:if="{{item.quantity > 1}}" class="small">　小计 {{item.amountText}}</text></view>
             </view>
             <view class="stepper">
@@ -100,7 +102,7 @@
     <view class="totalbar" wx:if="{{fulfillmentType === 'delivery' || selectedCount}}">
       <view class="totalbar-inner">
         <button wx:if="{{selectedCount}}" class="totalbar-summary-btn" bindtap="toggleCartDrawer" aria-label="查看已选餐品明细">
-          <view class="price">{{selectedFoodText}}</view>
+          <view class="price">{{selectedFoodText}}<text class="small" wx:if="{{selectedBoxText}}"> 含餐盒费 {{selectedBoxText}}</text></view>
           <view class="small">
             <text>本店已选 {{selectedCount}} 份 {{cartDrawerOpen ? '▾' : '▴'}}</text>
             <text wx:if="{{belowMinimum}}" class="minimum-shortfall"> · 差 {{shortfallText}} 起送</text>

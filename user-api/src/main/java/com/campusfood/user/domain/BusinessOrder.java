@@ -14,6 +14,7 @@ public class BusinessOrder {
     private String merchant;
     private String items;
     private Long foodCents;
+    private Long boxFeeCents;
     private Long deliveryCents;
     private Long paidCents;
     private Long refundedCents;
@@ -49,6 +50,8 @@ public class BusinessOrder {
     public void setMerchant(String merchant) { this.merchant = merchant; }
     public String getItems() { return items; }
     public void setItems(String items) { this.items = items; }
+    public Long getBoxFeeCents() { return boxFeeCents; }
+    public void setBoxFeeCents(Long value) { boxFeeCents = value; }
     public Long getFoodCents() { return foodCents; }
     public void setFoodCents(Long foodCents) { this.foodCents = foodCents; }
     public Long getDeliveryCents() { return deliveryCents; }

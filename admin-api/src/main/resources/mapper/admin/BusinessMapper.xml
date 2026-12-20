@@ -2,7 +2,7 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.campusfood.admin.mapper.BusinessMapper">
     <select id="listOrders" resultType="map">
-        SELECT id,payment_id AS paymentId,merchant_id AS merchantId,merchant,rider,items,food_cents AS foodCents,
+        SELECT id,payment_id AS paymentId,merchant_id AS merchantId,merchant,rider,items,food_cents AS foodCents,box_fee_cents AS boxFeeCents,
         delivery_cents AS deliveryCents,paid_cents AS paidCents,refunded_cents AS refundedCents,
         food_refunded_cents AS foodRefundedCents,payment_status AS paymentStatus,fulfill_status AS fulfillStatus,
         refund_status AS refundStatus,settlement_status AS settlementStatus,accepted,pending_refund AS pendingRefund,
@@ -24,6 +24,7 @@
 
     <select id="listRefunds" resultType="map">
         SELECT id,order_id AS orderId,payment_id AS paymentId,reason,type,amount_cents AS amountCents,
+        IF(type='full',(SELECT o.box_fee_cents FROM business_order o WHERE o.id=refund_record.order_id),0) AS boxRefundCents,
         status,channel_status AS channelStatus,channel_detail AS channelDetail,channel_reason AS channelReason,created_at AS createdAt,
         operator_code AS operatorCode,operator FROM refund_record ORDER BY created_at DESC
     </select>
@@ -64,6 +65,7 @@
 
     <select id="listLedger" resultType="map">
         SELECT id,order_id AS orderId,subject,type,CONCAT('¥',FORMAT(food_cents/100,2)) AS foodAmount,
+        CONCAT('¥',FORMAT(COALESCE((SELECT o.box_fee_cents FROM business_order o WHERE o.id=finance_ledger.order_id),0)/100,2)) AS boxAmount,
         CONCAT('¥',FORMAT(delivery_cents/100,2)) AS deliveryAmount,CONCAT('¥',FORMAT(paid_cents/100,
         2)) AS paidAmount,CONCAT('¥',FORMAT(refund_cents/100,2)) AS refundAmount,settlement,settlement_detail AS settlementDetail,created_at AS time FROM finance_ledger ORDER BY created_at DESC
     </select>

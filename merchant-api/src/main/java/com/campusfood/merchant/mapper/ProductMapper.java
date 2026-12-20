@@ -33,7 +33,7 @@ public interface ProductMapper {
 
     int updateProduct(@Param("name") String name, @Param("category") String category,
             @Param("description") String description, @Param("priceCents") long priceCents,
-            @Param("stock") int stock, @Param("available") boolean available,
+            @Param("boxFeeCents") Long boxFeeCents, @Param("stock") int stock, @Param("available") boolean available,
             @Param("displayOrder") Integer displayOrder, @Param("merchantId") String merchantId,
             @Param("id") String id);
 

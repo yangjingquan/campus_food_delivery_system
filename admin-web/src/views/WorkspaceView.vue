@@ -162,8 +162,8 @@ let photoRequest = 0
 const keyNames: Record<string, string> = {
   originalWithdrawalId: '原提现编号', listed: '上架状态', enabled: '接单状态',
   id: '编号', bindingId: '小程序账号', bindingCount: '小程序账号', applicantIdentityId: '申请人商户账号 ID', name: '名称', contact: '联系人', phone: '联系方式', address: '地址', auditStatus: '审核状态', auditReason: '审核说明', businessStatus: '营业状态', joinedAt: '登记时间',
-  gender: '性别', availableTime: '可送餐时间', deliveries: '配送单数', balanceCents: '可提现余额', paymentId: '合并支付单号', merchantId: '商户编号', merchant: '商户', rider: '骑手', items: '商品摘要', foodCents: '餐品金额', deliveryCents: '配送费', paidCents: '用户实付', refundedCents: '累计退款', foodRefundedCents: '累计退餐品', paymentStatus: '支付状态', fulfillStatus: '履约状态', refundStatus: '售后状态', settlementStatus: '结算状态', accepted: '商户已接单', pendingRefund: '存在处理中退款', locking: '结算锁定', paymentCount: '支付单退款次数', paidAt: '支付时间', completedAt: '完成时间', closedAt: '关闭时间', intervene: '待管理员介入', interveneReason: '介入原因', coordinationNotes: '协调记录',
-  reason: '说明', type: '类型', amountCents: '金额', status: '处理状态', channelStatus: '渠道状态', createdAt: '创建时间', operator: '操作人', applicant: '申请主体', applicantType: '主体类型', time: '时间', subject: '账务主体', foodAmount: '餐品金额', deliveryAmount: '配送费', paidAmount: '实付金额', refundAmount: '退款金额', settlement: '结算状态', riderDue: '骑手应得', merchantBalance: '商户可扣余额', platformAdvance: '平台垫付', recovered: '已扣回', note: '说明',
+  gender: '性别', availableTime: '可送餐时间', deliveries: '配送单数', balanceCents: '可提现余额', paymentId: '合并支付单号', merchantId: '商户编号', merchant: '商户', rider: '骑手', items: '商品摘要', foodCents: '餐品金额', boxFeeCents: '餐盒费', boxRefundCents: '退款中含餐盒费', deliveryCents: '配送费', paidCents: '用户实付', refundedCents: '累计退款', foodRefundedCents: '累计退餐品', paymentStatus: '支付状态', fulfillStatus: '履约状态', refundStatus: '售后状态', settlementStatus: '结算状态', accepted: '商户已接单', pendingRefund: '存在处理中退款', locking: '结算锁定', paymentCount: '支付单退款次数', paidAt: '支付时间', completedAt: '完成时间', closedAt: '关闭时间', intervene: '待管理员介入', interveneReason: '介入原因', coordinationNotes: '协调记录',
+  reason: '说明', type: '类型', amountCents: '金额', status: '处理状态', channelStatus: '渠道状态', createdAt: '创建时间', operator: '操作人', applicant: '申请主体', applicantType: '主体类型', time: '时间', subject: '账务主体', foodAmount: '餐品金额', boxAmount: '餐盒费', deliveryAmount: '配送费', paidAmount: '实付金额', refundAmount: '退款金额', settlement: '结算状态', riderDue: '骑手应得', merchantBalance: '商户可扣余额', platformAdvance: '平台垫付', recovered: '已扣回', note: '说明',
 }
 
 const title = computed(() => String(route.meta.title || '订单列表'))
@@ -209,7 +209,7 @@ const columns = computed(() => {
   ]
   if (financeSection.value === 'ledger') return [
     { key: 'id', label: '流水编号', minWidth: 145 }, { key: 'orderId', label: '商户订单号' }, { key: 'subject', label: '账务主体' },
-    { key: 'type', label: '流水类型' }, { key: 'foodAmount', label: '餐品金额' }, { key: 'deliveryAmount', label: '配送费' },
+    { key: 'type', label: '流水类型' }, { key: 'foodAmount', label: '餐品金额' }, { key: 'boxAmount', label: '餐盒费' }, { key: 'deliveryAmount', label: '配送费' },
     { key: 'paidAmount', label: '用户实付' }, { key: 'refundAmount', label: '累计退款' }, { key: 'settlement', label: '结算状态' },
   ]
   if (financeSection.value === 'journal') return [
@@ -1162,6 +1162,7 @@ function runRowAction(row: Row) {
             <h3>餐品明细</h3>
             <div v-for="(line, index) in orderLines" :key="index" class="detail-item">
               <strong>{{ line.name }}　{{ money(line.priceCents) }} × {{ line.quantity }}　{{ money(line.amountCents) }}</strong>
+              <span v-if="line.boxFeeCents">餐盒费 {{ money(line.boxFeeCents) }} × {{ line.quantity }}</span>
               <span v-if="line.optionText" style="white-space: normal; overflow-wrap: anywhere">基础价 {{ money(line.basePriceCents ?? line.priceCents) }} · {{ line.optionText }}</span>
             </div>
           </template>
@@ -1182,6 +1183,9 @@ function runRowAction(row: Row) {
                 </div>
                 <div v-for="field in pricingFields" :key="field.key" class="detail-item">
                   <span>{{ field.label }}</span><strong>{{ formatPricing(entry.rules[field.key]) }}</strong>
+                </div>
+                <div v-if="entry.eventType === 'settlement_credit' && activeRow.boxFeeCents" class="detail-item">
+                  <span>餐盒费（免抽成）</span><strong>{{ money(activeRow.boxFeeCents) }}</strong>
                 </div>
                 <div class="detail-item"><span>餐品结算基数</span><strong>{{ money(entry.foodBaseCents) }}</strong></div>
                 <div class="detail-item"><span>原配送费</span><strong>{{ money(entry.originalDeliveryCents) }}</strong></div>

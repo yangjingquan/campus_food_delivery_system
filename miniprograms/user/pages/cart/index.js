@@ -36,13 +36,13 @@ Page({
       const lines = cart.review(group.items, merchant?.products || []).map(item => ({
         ...item, picture: display.photo(item.photoPath, item.artwork), fallback: display.illustration(item.artwork)
       }));
-      const { foodCents, deliveryFeeCents } = cart.totals(lines, fee);
+      const { foodCents, boxFeeCents, deliveryFeeCents } = cart.totals(lines, fee);
       const shortfall = (merchant?.minimumOrderCents || 0) - foodCents;
       return {
         ...group, items: lines, needsReview: lines.some(item => item.issue),
         eligible: !!merchant?.open && shortfall <= 0 && !lines.some(item => item.issue),
         shortfallText: shortfall > 0 ? display.money(shortfall) : '',
-        feeText: display.money(deliveryFeeCents)
+        boxText: boxFeeCents ? display.money(boxFeeCents) : '', feeText: display.money(deliveryFeeCents)
       };
     });
     const eligibleGroups = groups.filter(group => group.eligible);
@@ -50,6 +50,7 @@ Page({
     this.setData({
       groups, checkoutCount: eligibleGroups.length,
       foodText: display.money(totals.foodCents), feeText: display.money(totals.deliveryFeeCents),
+      boxText: totals.boxFeeCents ? display.money(totals.boxFeeCents) : '',
       totalText: display.money(totals.totalCents),
       cartCount: items.reduce((sum, item) => sum + item.quantity, 0)
     });

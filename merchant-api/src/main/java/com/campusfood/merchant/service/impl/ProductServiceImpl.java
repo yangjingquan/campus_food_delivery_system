@@ -192,6 +192,8 @@ public class ProductServiceImpl implements IProductService {
         String category = Inputs.text(body, "category", "分类", 40, true);
         String description = Inputs.text(body, "description", "商品描述", 500, false);
         long price = Inputs.integer(body, "priceCents", "价格（分）", 1, 10_000_000);
+        Long boxFee = body.containsKey("boxFeeCents")
+                ? Inputs.integer(body, "boxFeeCents", "每份餐盒费（分）", 0, 10_000_000) : null;
         int stock = (int) Inputs.integer(body, "stock", "库存", 0, 1_000_000);
         Integer displayOrder = body.containsKey("displayOrder")
                 ? (int) Inputs.integer(body, "displayOrder", "排序值", Integer.MIN_VALUE, Integer.MAX_VALUE) : null;
@@ -211,6 +213,7 @@ public class ProductServiceImpl implements IProductService {
             product.setCategory(category);
             product.setDescription(description);
             product.setPriceCents(price);
+            product.setBoxFeeCents(boxFee == null ? 0L : boxFee);
             product.setStock(stock);
             product.setAvailable(available);
             product.setDisplayOrder(order);
@@ -231,7 +234,7 @@ public class ProductServiceImpl implements IProductService {
             if (previous != Inputs.integer(body, "previousStock", "编辑前库存", 0, Integer.MAX_VALUE)) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "库存已变化，请刷新商品后再编辑");
             }
-            productMapper.updateProduct(name, category, description, price, stock, available, displayOrder, merchant, id);
+            productMapper.updateProduct(name, category, description, price, boxFee, stock, available, displayOrder, merchant, id);
         }
         if (body.containsKey("optionGroups")) {
             try {

@@ -5,6 +5,7 @@ import com.campusfood.domain.ProductOptions;
 import com.campusfood.user.domain.PaymentOrder;
 import com.campusfood.user.domain.UserOrderItem;
 import com.campusfood.user.domain.dto.PricingApplied;
+import com.campusfood.user.domain.dto.OrderSettlement;
 import com.campusfood.user.mapper.*;
 import com.campusfood.user.service.impl.OrderServiceImpl;
 import java.math.BigDecimal;
@@ -20,13 +21,14 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class ProductOptionsCheckoutTest {
+    private final IAddressService addresses = mock(IAddressService.class);
     private final OrderMapper orders = mock(OrderMapper.class);
     private final UserOrderItemMapper lines = mock(UserOrderItemMapper.class);
     private final PaymentOrderMapper payments = mock(PaymentOrderMapper.class);
     private final IOrderPricingService pricing = mock(IOrderPricingService.class);
     private final OrderServiceImpl service = new OrderServiceImpl(mock(UserProfileMapper.class), payments,
             mock(BusinessOrderMapper.class), mock(UserOrderDetailMapper.class), lines, mock(RiderDeliveryProofMapper.class),
-            orders, pricing, mock(IAddressService.class));
+            orders, pricing, addresses);
     private List<ProductOptions.Group> groups;
 
     private Map<String, Object> option(String name, int extra, boolean preferred, boolean soldOut) {
@@ -47,7 +49,7 @@ class ProductOptionsCheckoutTest {
         groups = ProductOptions.read(config);
         when(orders.lockProductForCheckout("P")).thenReturn(List.of(Map.ofEntries(
                 Map.entry("id", "P"), Map.entry("merchant_id", "M"), Map.entry("merchant_name", "餐厅"),
-                Map.entry("product_name", "麻辣烫"), Map.entry("price_cents", 1400), Map.entry("stock", 5),
+                Map.entry("product_name", "麻辣烫"), Map.entry("price_cents", 1400), Map.entry("box_fee_cents", 100), Map.entry("stock", 5),
                 Map.entry("reserved", 1), Map.entry("business_status", "STORE_OPEN"), Map.entry("minimum_order_cents", 0),
                 Map.entry("order_code", 10), Map.entry("option_groups", config))));
         when(orders.reserveProductStock(anyString(), anyInt())).thenReturn(1);
@@ -75,12 +77,14 @@ class ProductOptionsCheckoutTest {
                 item(1, 1400, List.of(pick(0,0), pick(1,0))),
                 item(1, 1400, List.of(pick(0,0), pick(1,1)))));
         assertEquals(7200L, result.get("totalCents"));
+        assertEquals(0L, result.get("boxFeeCents"));
         verify(orders).lockProductForCheckout("P");
         verify(orders).reserveProductStock("P", 4);
         var captor = ArgumentCaptor.forClass(UserOrderItem.class);
         verify(lines, times(3)).insert(captor.capture());
         var first = captor.getAllValues().getFirst();
         assertEquals(1400L, first.getBasePriceCents());
+        assertEquals(0L, first.getBoxFeeCents());
         assertEquals(4400L, first.getAmountCents());
         assertEquals("规格：全菜(+¥1.00) · 口味：微辣 · 炸串：酥肉(+¥5.00)、菜卷(+¥2.00)", first.getOptionText());
     }
@@ -109,6 +113,37 @@ class ProductOptionsCheckoutTest {
                     item(quantity, 1400, List.of(pick(0,0), pick(1,1))))));
         }
         verify(orders, never()).reserveProductStock(anyString(), anyInt());
+    }
+
+    @Test
+    void chargesOnlyPerServingAndRejectsStaleDeliveryTotals() {
+        when(addresses.require(8L, "A")).thenReturn(Map.of("latitude", 30, "longitude", 120));
+        var items = List.of(item(2, 2200, List.of(pick(0,1), pick(1,1), pick(2,0), pick(2,1))));
+        assertThrows(ResponseStatusException.class, () -> service.checkout(8L, Map.of(
+                "addressId", "A", "items", items, "requestKey", "old-quote", "expectedTotalCents", 4800)));
+        verify(payments, never()).insert(any(PaymentOrder.class));
+        var result = service.checkout(8L, Map.of("addressId", "A", "items", items,
+                "requestKey", "new-quote", "expectedTotalCents", 5000));
+        assertEquals(4400L, result.get("foodCents"));
+        assertEquals(200L, result.get("boxFeeCents"));
+        assertEquals(400L, result.get("deliveryFeeCents"));
+        assertEquals(5000L, result.get("totalCents"));
+        var captor = ArgumentCaptor.forClass(UserOrderItem.class);
+        verify(lines).insert(captor.capture());
+        assertEquals(100L, captor.getValue().getBoxFeeCents());
+    }
+
+    @Test
+    void settlementKeepsBoxesOutOfCommissionAndDeliveryRefunds() {
+        var applied = pricing.current(java.util.Set.of("M")).get("M");
+        var partial = new OrderSettlement(applied, 4400, 200, 400, 5000, 1400, 1000, null);
+        assertEquals(340, partial.foodCommission());
+        assertEquals(3260, partial.merchantDue());
+        assertEquals(400, partial.deliveryRefunded());
+        var full = new OrderSettlement(applied, 4400, 200, 400, 5000, 5000, 4400, null);
+        assertEquals(0, full.merchantDue());
+        assertEquals(400, full.deliveryRefunded());
+        assertEquals(0, full.deliveryBase());
     }
 
     @Test

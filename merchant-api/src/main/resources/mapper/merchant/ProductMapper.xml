@@ -18,7 +18,7 @@
     </sql>
 
     <select id="listMerchantProducts" resultType="java.util.LinkedHashMap">
-        SELECT p.id,p.name,p.category,p.description,p.option_groups AS optionGroups,p.edit_version AS editVersion,p.price_cents AS priceCents,p.stock,p.reserved,p.available,
+        SELECT p.id,p.name,p.category,p.description,p.option_groups AS optionGroups,p.edit_version AS editVersion,p.price_cents AS priceCents,p.box_fee_cents AS boxFeeCents,p.stock,p.reserved,p.available,
                p.display_order AS displayOrder,
                GREATEST(0,p.stock-p.reserved) AS availableStock,
                EXISTS(SELECT 1 FROM merchant_product_photo photo WHERE photo.product_id=p.id) AS hasPhoto
@@ -47,7 +47,7 @@
 
     <select id="listAdminCatalog" resultType="java.util.LinkedHashMap">
         SELECT p.id,p.merchant_id AS merchantId,m.name AS merchantName,p.name,p.category,p.description,
-               p.option_groups AS optionGroups,p.edit_version AS editVersion,p.price_cents AS priceCents,p.stock,p.reserved,GREATEST(0,p.stock-p.reserved) AS availableStock,
+               p.option_groups AS optionGroups,p.edit_version AS editVersion,p.price_cents AS priceCents,p.box_fee_cents AS boxFeeCents,p.stock,p.reserved,GREATEST(0,p.stock-p.reserved) AS availableStock,
                p.sold_count AS soldCount,p.available,
                EXISTS(SELECT 1 FROM merchant_product_photo photo WHERE photo.product_id=p.id) AS hasPhoto,
                p.updated_at AS updatedAt
@@ -83,6 +83,7 @@
 
     <update id="updateProduct">
         UPDATE merchant_product SET name=#{name},category=#{category},description=#{description},price_cents=#{priceCents},
+            box_fee_cents=COALESCE(#{boxFeeCents},box_fee_cents),
             stock=#{stock},available=#{available},edit_version=edit_version+1,
             display_order=COALESCE(#{displayOrder,jdbcType=INTEGER},display_order)
         WHERE merchant_id=#{merchantId} AND id=#{id}

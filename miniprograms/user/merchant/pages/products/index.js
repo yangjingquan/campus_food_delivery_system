@@ -74,7 +74,7 @@ register({
       if (access.blocked) return;
       this.storeId = access.store.id;
       const fresh = (await api.request('/products')).map(item => ({
-        ...item, price: ui.money(item.priceCents),
+        ...item, price: ui.money(item.priceCents), boxFee: ui.money(item.boxFeeCents || 0),
         status: !item.available ? 'PRODUCT_UNLISTED' : item.availableStock <= 0 ? 'PRODUCT_SOLD_OUT' : 'PRODUCT_AVAILABLE'
       }));
       if (this.unloaded) return;

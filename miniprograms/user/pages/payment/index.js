@@ -22,11 +22,11 @@ Page({
       await getApp().ensureLogin();
       const { data } = await api.get(`/payments/${this.paymentId}`);
       const orders = (data.merchantOrders || []).map(row => ({
-        ...row, amountText: money(row.amountCents), foodText: money(row.foodCents), feeText: money(row.deliveryFeeCents)
+        ...row, amountText: money(row.amountCents), foodText: money(row.foodCents), boxText: row.boxFeeCents ? money(row.boxFeeCents) : '', feeText: money(row.deliveryFeeCents)
       }));
       this.setData({
         payment: data, orders, pickup: orders[0]?.fulfillmentType === 'pickup', amountText: money(data.amountCents), foodText: money(data.foodCents),
-        feeText: money(data.deliveryFeeCents), loading: false
+        boxText: data.boxFeeCents ? money(data.boxFeeCents) : '', feeText: money(data.deliveryFeeCents), loading: false
       });
       wx.setNavigationBarTitle({ title: orders.length > 1 ? '合并支付单' : '订单支付' });
       this.updateCountdown();

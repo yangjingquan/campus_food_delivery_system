@@ -35,7 +35,7 @@ Component({
         this.setData({
           days,
           sales: {
-            count: sales.paidOrders, paid: ui.money(sales.paidCents), food: ui.money(sales.foodCents),
+            count: sales.paidOrders, paid: ui.money(sales.paidCents), food: ui.money(sales.foodCents), boxFee: ui.money(sales.boxFeeCents || 0),
             refunded: ui.money(sales.refundedCents), net: ui.money(sales.netCents)
           },
           account: { available: ui.money(account.availableCents), frozen: ui.money(account.frozenCents), debt: ui.money(debtCents) }

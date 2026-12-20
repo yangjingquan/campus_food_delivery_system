@@ -35,6 +35,7 @@ export interface OrderLine {
   basePriceCents?: number
   quantity: number
   priceCents: number
+  boxFeeCents: number
   amountCents: number
 }
 
@@ -46,6 +47,7 @@ export interface ProductWrite {
   category: string
   description: string
   priceCents: number
+  boxFeeCents: number
   stock: number
   previousStock: number
   image: string

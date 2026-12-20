@@ -31,6 +31,7 @@ Page({
         lines: (data.lines || []).map(line => ({ ...line, amount: money(line.amountCents) })),
         item: data, events, photoPath: '', photoError: false, loading: false,
         amountText: money(data.amountCents),
+        boxRefundText: data.boxRefundCents ? money(data.boxRefundCents) : '',
         deliveryRefundText: data.deliveryRefundCents ? money(data.deliveryRefundCents) : '',
         createdAtText: time(data.createdAt),
         stateHint: hints[data.status] || '请查看处理记录。',

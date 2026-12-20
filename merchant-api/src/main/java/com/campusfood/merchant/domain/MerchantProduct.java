@@ -14,6 +14,7 @@ public class MerchantProduct {
     private String category;
     private String description;
     private Long priceCents;
+    private Long boxFeeCents;
     private Integer stock;
     private Integer reserved;
     private Integer soldCount;
@@ -32,6 +33,8 @@ public class MerchantProduct {
     public void setCategory(String category) { this.category = category; }
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }
+    public Long getBoxFeeCents() { return boxFeeCents; }
+    public void setBoxFeeCents(Long value) { boxFeeCents = value; }
     public Long getPriceCents() { return priceCents; }
     public void setPriceCents(Long priceCents) { this.priceCents = priceCents; }
     public Integer getStock() { return stock; }

@@ -161,7 +161,8 @@
 
     <select id="findPublicDetail" resultType="java.util.LinkedHashMap">
         SELECT r.id,r.order_id AS orderId,r.payment_id AS paymentId,r.reason,r.type,r.amount_cents AS amountCents,
-               r.delivery_refund_cents AS deliveryRefundCents,r.amount_cents-r.delivery_refund_cents AS foodRefundCents,
+               r.delivery_refund_cents AS deliveryRefundCents,IF(r.type='full',o.box_fee_cents,0) AS boxRefundCents,
+               r.amount_cents-r.delivery_refund_cents-IF(r.type='full',o.box_fee_cents,0) AS foodRefundCents,
                r.status,r.channel_status AS channelStatus,r.channel_detail AS channelDetail,
                r.channel_reason AS channelReason,r.created_at AS createdAt,r.operator_code AS operatorCode,
                r.operator,COALESCE(r.operator_code='USER_ESCALATED',FALSE) AS platformIntervened,

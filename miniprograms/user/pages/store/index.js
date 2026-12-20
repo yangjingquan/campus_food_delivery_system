@@ -49,13 +49,14 @@ Page({
     const otherMode = fulfillmentType === 'pickup' ? 'delivery' : 'pickup';
     const otherModeCount = cart.read(merchant.id, otherMode).reduce((n, item) => n + item.quantity, 0);
     const pricedItems = cart.review(selected, merchant.products);
-    const { foodCents } = cart.totals(pricedItems, 0);
+    const { foodCents, boxFeeCents, totalCents } = cart.totals(pricedItems, 0, fulfillmentType);
     const shortfall = fulfillmentType === 'pickup' ? 0 : (merchant.minimumOrderCents || 0) - foodCents;
     const rawCategories = [...new Set(merchant.products.map(item => item.category).filter(Boolean))];
     const categories = rawCategories.length > 1 ? ['全部', ...rawCategories] : [];
     const currentCategory = categories.includes(activeCategory) ? activeCategory : '全部';
     const products = merchant.products.map(item => ({
       ...item, ...options.menu(item),
+      boxFeeText: item.boxFeeCents ? display.money(item.boxFeeCents) : '',
       picture: display.photo(item.photoPath, item.artwork), fallback: display.illustration(item.artwork),
       quantity: cart.count(selected, item.id),
       needsReview: pricedItems.some(line => line.productId === item.id && line.issue)
@@ -69,7 +70,8 @@ Page({
       products, visibleProducts, categories, activeCategory: currentCategory,
       selectedItems, selectedCount, otherModeCount,
       cartDrawerOpen: selectedCount ? this.data.cartDrawerOpen : false,
-      selectedFoodText: display.money(foodCents),
+      selectedFoodText: display.money(totalCents),
+      selectedBoxText: boxFeeCents ? display.money(boxFeeCents) : '',
       belowMinimum: shortfall > 0, shortfallText: shortfall > 0 ? display.money(shortfall) : ''
     });
   },

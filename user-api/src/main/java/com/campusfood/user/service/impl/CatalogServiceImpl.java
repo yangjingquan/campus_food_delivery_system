@@ -124,6 +124,7 @@ public class CatalogServiceImpl implements ICatalogService {
             product.put("name", row.get("product_name"));
             product.put("description", row.get("description"));
             product.put("category", row.get("category"));
+            product.put("boxFeeCents", row.get("box_fee_cents"));
             product.put("priceCents", ((Number) row.get("price_cents")).longValue());
             product.put("optionGroups", com.campusfood.domain.ProductOptions.read(row.get("option_groups")));
             product.put("soldCount", row.getOrDefault("sold_count", 0));

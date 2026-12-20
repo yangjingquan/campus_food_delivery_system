@@ -53,7 +53,7 @@
         aria-label="起送价（元）" maxlength="12" disabled="{{saving}}" /></view>
         <button class="btn primary" bindtap="saveMinimumOrder" disabled="{{saving}}" hover-class="pressed">保存起送价</button>
       </view>
-      <view class="hint">按本店商品金额计算，不含配送费。设为 0 表示不限。</view>
+      <view class="hint">按本店商品金额计算，不含餐盒费和配送费。设为 0 表示不限。</view>
       <view wx:if="{{minimumOrderError}}" class="notice error">{{minimumOrderError}}</view>
     </view>
     <view wx:if="{{formError}}" class="notice error">{{formError}}</view>

@@ -56,10 +56,16 @@
     <view class="card">
       <view class="h3">{{order.merchantName}}</view>
       <view wx:for="{{items}}" wx:key="id" class="row order-item">
-        <view>{{item.name}} <text class="small">× {{item.quantity}}</text><view class="small" wx:if="{{item.optionText}}">{{item.optionText}}</view></view><text class="item-amount">{{item.amountText}}</text>
+        <view>
+          {{item.name}} <text class="small">× {{item.quantity}}</text>
+          <view class="small" wx:if="{{item.optionText}}">{{item.optionText}}</view>
+          <view class="small" wx:if="{{item.boxUnitText}}">餐盒费 {{item.boxUnitText}}/份</view>
+        </view>
+        <text class="item-amount">{{item.amountText}}</text>
       </view>
       <view class="split">
         <view class="kv"><text class="label">餐品金额</text><text>{{foodText}}</text></view>
+        <view wx:if="{{boxText}}" class="kv"><text class="label">餐盒费</text><text>{{boxText}}</text></view>
         <view wx:if="{{!pickup}}" class="kv"><text class="label">配送费</text><text>{{feeText}}</text></view>
         <view class="kv"><text class="label">{{order.mergedPaymentStatus === 'PAYMENT_SUCCEEDED' ? '订单实付' : '订单金额'}}</text><text class="price-inline">{{amountText}}</text></view>
         <view wx:if="{{order.refundedCents}}" class="kv"><text class="label">累计已退</text><text>{{refundedText}}</text></view>
@@ -69,8 +75,8 @@
       <view class="h3">订单信息</view>
       <view wx:if="{{pickup}}" class="kv"><text class="label">取餐地点</text><text>{{order.pickupAddress}}</text></view>
       <view wx:if="{{pickup && order.pickupCode}}" class="kv"><text class="label">取餐号</text><text selectable>{{order.pickupCode}}</text></view>
-      <view wx:if="{{!pickup}}" class="kv"><text class="label">收餐地址</text><text>{{order.building}} {{order.room}}</text></view>
-      <view wx:if="{{!pickup}}" class="kv"><text class="label">收餐人</text><text>{{order.receiverName}}{{order.phone ? '　' + order.phone : ''}}</text></view>
+        <view wx:if="{{!pickup}}" class="kv"><text class="label">收餐地址</text><text>{{order.building}} {{order.room}}</text></view>
+        <view wx:if="{{!pickup}}" class="kv"><text class="label">收餐人</text><text>{{order.receiverName}}{{order.phone ? '　' + order.phone : ''}}</text></view>
       <view wx:if="{{order.tableware}}" class="kv"><text class="label">餐具说明</text><text>{{order.tableware}}</text></view>
       <view wx:if="{{order.remark}}" class="kv"><text class="label">订单备注</text><text>{{order.remark}}</text></view>
       <view class="kv">

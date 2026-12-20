@@ -8,19 +8,26 @@ function read(merchantScope, mode) {
   return merchantScope ? items.filter(item => item.merchantId === merchantScope) : items;
 }
 function save(items, mode) { wx.setStorageSync(storageKey(mode), items); return items; }
-function totals(items, feeForMerchant) {
+function totals(items, feeForMerchant, mode = 'delivery') {
   let foodCents = 0;
+  let boxFeeCents = 0;
   let deliveryFeeCents = 0;
   const grouped = groups(items);
   for (const group of grouped) {
     const subtotal = group.items.reduce((sum, item) => sum + item.priceCents * item.quantity, 0);
     foodCents += subtotal;
+    if (mode === 'pickup') continue;
+    // 每份餐品只收一次餐盒费，配送费仍按餐品小计计算。
+    boxFeeCents += group.items.reduce((sum, item) => sum + (item.boxFeeCents || 0) * item.quantity, 0);
     const rule = typeof feeForMerchant === 'function' ? feeForMerchant(group.merchantId) : feeForMerchant;
     deliveryFeeCents += rule?.mode === 'PERCENTAGE'
       ? Math.floor((subtotal * rule.value + 5000) / 10000)
       : (rule?.value ?? rule ?? 0);
   }
-  return { foodCents, deliveryFeeCents, totalCents: foodCents + deliveryFeeCents, merchantCount: grouped.length };
+  return {
+    foodCents, boxFeeCents, deliveryFeeCents,
+    totalCents: foodCents + boxFeeCents + deliveryFeeCents, merchantCount: grouped.length
+  };
 }
 function feeRule(merchant, config) {
   return merchant?.deliveryFeeRule ?? merchant?.deliveryFeeCents ?? config?.deliveryFeeRule ?? config?.deliveryFeeCents ?? 0;
@@ -57,7 +64,8 @@ function add(items, product, merchant, delta = 1, mode, choices = [], editing) {
   if (quote.issue) throw new Error(quote.issue);
   rest.push({
     productId: product.id, merchantId: merchant.id, merchantName: merchant.name,
-    name: product.name, description: product.description, priceCents: quote.priceCents, choices: quote.choices,
+    name: product.name, description: product.description, priceCents: quote.priceCents,
+    boxFeeCents: product.boxFeeCents || 0, choices: quote.choices,
     quantity: Math.min(room, delta), availableStock: product.availableStock,
     lineKey: editing?.lineKey && options.identity(editing.choices) === options.identity(choices)
       ? editing.lineKey : Date.now() + '_' + Math.random().toString(36).slice(2, 10),

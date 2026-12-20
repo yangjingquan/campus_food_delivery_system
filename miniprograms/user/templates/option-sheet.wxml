@@ -25,6 +25,7 @@
     </scroll-view>
     <view class="os-foot">
       <view><view class="os-price">{{optionSheet.total}}</view>
+        <view wx:if="{{fulfillmentType !== 'pickup' && optionSheet.boxFeeText}}" class="os-meta">另收餐盒费 {{optionSheet.boxFeeText}}/份</view>
         <view wx:if="{{optionSheet.quantity > 1}}" class="os-meta">{{optionSheet.unit}} × {{optionSheet.quantity}} 份</view>
       </view>
       <button wx:if="{{optionSheet.preview}}" class="os-submit" bindtap="closeOptions">结束预览</button>

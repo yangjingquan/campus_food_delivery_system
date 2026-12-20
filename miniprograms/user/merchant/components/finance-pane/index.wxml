@@ -61,7 +61,7 @@
       </view>
       <view class="sales-note">
         <image class="note-icon" src="/merchant/assets/ui/finance-info.svg" mode="aspectFit" aria-hidden="true" />
-        <view>按北京时间支付日期归集。实收含配送费，商户收入以结算与流水为准。</view>
+        <view>按北京时间支付日期归集。实付含餐盒费 {{sales.boxFee}} 及配送费，商户收入以结算与流水为准。</view>
       </view>
     </view>
 

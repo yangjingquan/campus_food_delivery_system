@@ -39,6 +39,9 @@ public class ReceiptFormatter {
         }
         // 使用中文单位，避免部分热敏打印机将半角人民币符号打印为异常字形。
         receipt.append("--------------------------------<BR>");
+        if (!pickup && ticket.get("boxFeeCents") instanceof Number fee && fee.longValue() > 0) {
+            receipt.append("<R>餐盒费：").append(money(fee)).append("元</R><BR>");
+        }
         if (!pickup) receipt.append("<R>配送费：").append(money(ticket.get("deliveryCents"))).append("元</R><BR>");
         receipt.append("<R><B>总金额：").append(money(ticket.get("paidCents"))).append("元</B></R><BR>")
                 .append(pickup ? "取餐地点：" : "送货地址：").append(text(ticket.get("address"))).append("<BR>");
