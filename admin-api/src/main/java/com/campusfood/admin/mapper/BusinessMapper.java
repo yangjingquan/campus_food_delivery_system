@@ -52,7 +52,8 @@ public interface BusinessMapper extends BaseMapper<BusinessOrder> {
 
     int insertOrderNote(@Param("orderId") Object orderId, @Param("actor") String actor, @Param("note") String note);
 
-    int insertOperationsConfig(@Param("fee") int fee, @Param("foodRate") BigDecimal foodRate,
+    int insertOperationsConfig(@Param("fee") int fee, @Param("additionalMerchantFeeCents") int additionalMerchantFeeCents,
+                               @Param("foodRate") BigDecimal foodRate,
                                @Param("deliveryRate") BigDecimal deliveryRate,
                                @Param("feeBps") Integer feeBps, @Param("foodFixed") Integer foodFixed,
                                @Param("deliveryFixed") Integer deliveryFixed,

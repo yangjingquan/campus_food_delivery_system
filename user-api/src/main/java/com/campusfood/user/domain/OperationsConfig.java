@@ -8,6 +8,7 @@ import com.baomidou.mybatisplus.annotation.TableName;
 public class OperationsConfig {
     @TableId
     private Long id;
+    private Integer additionalMerchantFeeCents;
     private Long feeCents;
     private Integer feeBps;
     private Integer regularBatch;
@@ -18,6 +19,8 @@ public class OperationsConfig {
     private String peakEnd;
     private Integer acceptTimeout;
     private Integer reminderInterval;
+
+    public Integer getAdditionalMerchantFeeCents() { return additionalMerchantFeeCents; }
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }

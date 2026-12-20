@@ -28,10 +28,22 @@ public class OrderPricingServiceImpl implements IOrderPricingService {
 
     @Override
     public Map<String, PricingApplied> current(Collection<String> merchants) {
+        return loadCurrent(merchants, null);
+    }
+
+    @Override
+    public Map<String, PricingApplied> forCheckout(List<String> merchants) {
+        return merchants.isEmpty() ? Map.of() : loadCurrent(merchants, merchants.getFirst());
+    }
+
+    private Map<String, PricingApplied> loadCurrent(Collection<String> merchants, String firstMerchant) {
         if (merchants.isEmpty()) return Map.of();
         var result = new HashMap<String, PricingApplied>();
         for (Map<String, Object> row : orderPricingMapper.findCurrentByMerchants(merchants)) {
-            result.put(row.get("id").toString(), read(row));
+            String id = row.get("id").toString();
+            // 同一次查询读取全局加收费和商户抽成，避免并发发布配置时混用版本。
+            boolean additional = firstMerchant != null && !firstMerchant.equals(id);
+            result.put(id, read(row, additional));
         }
         return result;
     }
@@ -56,7 +68,7 @@ public class OrderPricingServiceImpl implements IOrderPricingService {
     public PricingApplied applied(String orderId) {
         List<Map<String, Object>> rows = orderPricingMapper.findAppliedByOrderId(orderId);
         if (rows.isEmpty()) throw new IllegalStateException("订单缺少计费规则");
-        return read(rows.getFirst());
+        return read(rows.getFirst(), false);
     }
 
     @Override
@@ -81,9 +93,11 @@ public class OrderPricingServiceImpl implements IOrderPricingService {
             settlement.riderCalculationCommission(), settlement.riderDue(), amount, now, timing.waitMinutes(), timing.eligibleAt());
     }
 
-    private static PricingApplied read(Map<String, Object> row) {
+    private static PricingApplied read(Map<String, Object> row, boolean additional) {
+        Rule fee = additional ? PricingRules.fixed(Math.toIntExact(number(row, "additional_merchant_fee_cents")))
+            : rule(row, "fee");
         return new PricingApplied(row.get("source").toString(), number(row, "version"), number(row, "default_version"),
-            new PricingRules(rule(row, "fee"), rule(row, "food"), rule(row, "delivery")),
+            new PricingRules(fee, rule(row, "food"), rule(row, "delivery")),
             Math.toIntExact(number(row, "merchant_settlement_wait_minutes")),
             Math.toIntExact(number(row, "rider_settlement_wait_minutes")));
     }

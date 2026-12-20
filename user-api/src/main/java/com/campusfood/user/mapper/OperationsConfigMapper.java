@@ -13,6 +13,7 @@ public interface OperationsConfigMapper extends BaseMapper<OperationsConfig> {
     default OperationsConfig findLatest() {
         return selectOne(Wrappers.<OperationsConfig>lambdaQuery()
                 .select(OperationsConfig::getId, OperationsConfig::getFeeCents, OperationsConfig::getFeeBps,
+                        OperationsConfig::getAdditionalMerchantFeeCents,
                         OperationsConfig::getRegularBatch, OperationsConfig::getPeakBatch,
                         OperationsConfig::getServiceStart, OperationsConfig::getServiceEnd,
                         OperationsConfig::getPeakStart, OperationsConfig::getPeakEnd,

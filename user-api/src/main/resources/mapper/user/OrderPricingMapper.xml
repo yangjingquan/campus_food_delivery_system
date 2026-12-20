@@ -3,7 +3,7 @@
 <mapper namespace="com.campusfood.user.mapper.OrderPricingMapper">
     <select id="findCurrentByMerchants" resultType="java.util.LinkedHashMap">
         SELECT m.id,c.id AS default_version,COALESCE(r.version,c.id) AS version,
-               c.merchant_settlement_wait_minutes,c.rider_settlement_wait_minutes,
+               c.additional_merchant_fee_cents,c.merchant_settlement_wait_minutes,c.rider_settlement_wait_minutes,
                IF(r.version IS NULL,'DEFAULT','MERCHANT') AS source,
                COALESCE(r.fee_mode,IF(c.fee_bps IS NULL,'FIXED','PERCENTAGE')) AS fee_mode,
                COALESCE(r.fee_value,c.fee_bps,c.fee_cents) AS fee_value,

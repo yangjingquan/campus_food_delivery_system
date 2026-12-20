@@ -4,11 +4,15 @@ import com.campusfood.user.domain.dto.OrderSettlement;
 import com.campusfood.user.domain.dto.PricingApplied;
 import com.campusfood.user.domain.dto.SettlementTiming;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 
 /** 订单计费规则与结算快照服务接口。 */
 public interface IOrderPricingService {
     Map<String, PricingApplied> current(Collection<String> merchants);
+
+    /** 商户按本次结算商品首次出现的顺序排列。 */
+    Map<String, PricingApplied> forCheckout(List<String> merchants);
 
     void lock(String orderId, PricingApplied pricing);
 

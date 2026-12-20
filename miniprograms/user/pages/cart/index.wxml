@@ -32,7 +32,7 @@
           </view>
         </view>
         <view wx:if="{{item.eligible && item.boxText}}" class="row split"><text class="small">本商户餐盒费</text><text>{{item.boxText}}</text></view>
-        <view wx:if="{{item.eligible}}" class="row split"><text class="small">本商户配送费</text><text>{{item.feeText}}</text></view>
+        <view wx:if="{{item.eligible}}" class="row split"><text class="small">{{item.additional ? '跨商家配送加收费' : '本商户配送费'}}</text><text>{{item.feeText}}</text></view>
         <view wx:else class="split small cart-excluded">
           {{item.needsReview ? '请先调整本店失效餐品，暂不参与结算' : item.shortfallText ? '还差 ' + item.shortfallText + ' 起送，暂不参与结算' : '店铺暂不可用，暂不参与结算'}}
         </view>

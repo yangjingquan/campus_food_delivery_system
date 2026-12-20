@@ -131,12 +131,20 @@ public class OrderServiceImpl implements IOrderService {
         if (remark.length() > 120) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "订单备注最多 120 个字符");
         String tableware = text(body, "tableware");
         if (tableware.length() > 32) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "餐具说明最多 32 个字符");
-        String fingerprint = fingerprint(pickup ? "pickup" : addressId, requested, remark, tableware);
+        String destination = pickup ? "pickup" : addressId;
+        // 外卖首品影响配送费，变更首品不能复用另一笔结算的请求编号。
+        String firstProductKey = !pickup && requested.size() > 1 ? "|first=" + requested.getFirst().productId() : "";
+        String fingerprint = fingerprint(destination + firstProductKey, requested, remark, tableware);
         // 并发重试先锁同一用户，再判断请求编号是否已创建支付单。
         userProfileMapper.lockById(userId);
         List<Map<String, Object>> previous = paymentOrderMapper.lockByUserAndRequestKey(userId, requestKey);
         if (!previous.isEmpty()) {
-            if (!fingerprint.equals(previous.get(0).get("request_fingerprint"))) throw new ResponseStatusException(HttpStatus.CONFLICT, "该下单请求标识已用于其他购物车，请刷新后重试");
+            Object stored = previous.getFirst().get("request_fingerprint");
+            // 升级前的支付单没有记录首品，重试时仍按原快照返回。
+            if (!fingerprint.equals(stored) && (firstProductKey.isEmpty()
+                    || !fingerprint(destination, requested, remark, tableware).equals(stored))) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "该下单请求标识已用于其他购物车，请刷新后重试");
+            }
             return checkoutResponse(previous.get(0).get("id").toString());
         }
         var coordinates = pickup ? null : AddressCoordinates.require(address);
@@ -146,7 +154,7 @@ public class OrderServiceImpl implements IOrderService {
         if (pickup && grouped.size() != 1) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "到店自取仅支持单店下单");
         }
-        var pricingByMerchant = orderPricingService.current(grouped.keySet());
+        var pricingByMerchant = orderPricingService.forCheckout(List.copyOf(grouped.keySet()));
         Map<String, Long> subtotals = new LinkedHashMap<>();
         Map<String, Long> deliveryFees = new LinkedHashMap<>();
         Map<String, Long> boxFees = new LinkedHashMap<>();
@@ -627,7 +635,8 @@ public class OrderServiceImpl implements IOrderService {
     private static String fingerprint(String addressId, List<RequestedLine> lines, String remark, String tableware) {
         try {
             String extra = (remark.isEmpty() && tableware.isEmpty()) ? "" : ("|" + remark + "|" + tableware);
-            String canonical = addressId + "|" + lines.stream().map(RequestedLine::signature).sorted().collect(java.util.stream.Collectors.joining("|")) + extra;
+            String canonical = addressId + "|" + lines.stream().map(RequestedLine::signature)
+                .sorted().collect(java.util.stream.Collectors.joining("|")) + extra;
             return java.util.HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(StandardCharsets.UTF_8)));
         } catch (Exception exception) {
             throw new IllegalStateException("SHA-256 不可用", exception);

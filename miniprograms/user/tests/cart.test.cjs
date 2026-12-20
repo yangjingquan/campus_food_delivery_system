@@ -20,6 +20,17 @@ test('multiple merchants share payment and pay one fee per merchant', () => {
   assert.equal(cart.groups(items).length, 2);
 });
 
+test('三家按首品顺序计费，同店多行不重复加收，支持免配送费和零加收', () => {
+  const items = ['C', 'B', 'C', 'A'].map(merchantId => ({ merchantId, priceCents: 500, quantity: 2 }));
+  const fee = id => ({ C: 300, B: 0, A: 500 })[id];
+  const quote = cart.quoteGroups(cart.groups(items), fee, 'delivery', 100);
+  assert.deepEqual([...quote.byMerchant.values()].map(row => row.deliveryFeeCents), [300, 100, 100]);
+  assert.equal(quote.totals.deliveryFeeCents, 500);
+  assert.equal(cart.totals(items.slice(1), fee, 'delivery', 100).deliveryFeeCents, 200);
+  assert.equal(cart.totals(items, fee, 'delivery', 0).deliveryFeeCents, 300);
+  assert.equal(cart.totals(items, fee, 'pickup', 100).deliveryFeeCents, 0);
+});
+
 test('quantity changes do not add another fee for the same merchant', () => {
   const result = cart.totals([{ merchantId: 'M03', priceCents: 2000, quantity: 2 }], 400);
   assert.equal(result.totalCents, 4400);

@@ -42,6 +42,7 @@ public class CatalogServiceImpl implements ICatalogService {
         OperationsConfig config = operationsConfigMapper.findLatest();
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("deliveryFeeCents", config.getFeeCents().longValue());
+        result.put("additionalMerchantFeeCents", config.getAdditionalMerchantFeeCents());
         result.put("deliveryFeeRule", config.getFeeBps() != null
             ? new PricingRules.Rule(Mode.PERCENTAGE, config.getFeeBps())
             : PricingRules.fixed(config.getFeeCents().intValue()));

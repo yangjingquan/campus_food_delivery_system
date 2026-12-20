@@ -40,7 +40,7 @@ class ProductOptionsCheckoutTest {
         ReflectionTestUtils.setField(service, "paymentMode", "mock");
         ReflectionTestUtils.setField(service, "unpaidTimeoutMinutes", 30);
         var rules = new PricingRules(PricingRules.fixed(400), PricingRules.percentage(BigDecimal.TEN), PricingRules.fixed(80));
-        when(pricing.current(any())).thenReturn(Map.of("M", new PricingApplied("DEFAULT", 1, 1, rules, 1440, 1440)));
+        when(pricing.forCheckout(any())).thenReturn(Map.of("M", new PricingApplied("DEFAULT", 1, 1, rules, 1440, 1440)));
         var config = ProductOptions.save(List.of(
                 Map.of("name", "规格", "multiple", false, "options", List.of(option("经典", 0, true, false), option("全菜", 100, false, false))),
                 Map.of("name", "口味", "multiple", false, "options", List.of(option("清汤", 0, true, false), option("微辣", 0, false, false))),
@@ -135,7 +135,7 @@ class ProductOptionsCheckoutTest {
 
     @Test
     void settlementKeepsBoxesOutOfCommissionAndDeliveryRefunds() {
-        var applied = pricing.current(java.util.Set.of("M")).get("M");
+        var applied = pricing.forCheckout(List.of("M")).get("M");
         var partial = new OrderSettlement(applied, 4400, 200, 400, 5000, 1400, 1000, null);
         assertEquals(340, partial.foodCommission());
         assertEquals(3260, partial.merchantDue());

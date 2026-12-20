@@ -8,26 +8,36 @@ function read(merchantScope, mode) {
   return merchantScope ? items.filter(item => item.merchantId === merchantScope) : items;
 }
 function save(items, mode) { wx.setStorageSync(storageKey(mode), items); return items; }
-function totals(items, feeForMerchant, mode = 'delivery') {
-  let foodCents = 0;
-  let boxFeeCents = 0;
-  let deliveryFeeCents = 0;
-  const grouped = groups(items);
-  for (const group of grouped) {
-    const subtotal = group.items.reduce((sum, item) => sum + item.priceCents * item.quantity, 0);
-    foodCents += subtotal;
-    if (mode === 'pickup') continue;
-    // 每份餐品只收一次餐盒费，配送费仍按餐品小计计算。
-    boxFeeCents += group.items.reduce((sum, item) => sum + (item.boxFeeCents || 0) * item.quantity, 0);
-    const rule = typeof feeForMerchant === 'function' ? feeForMerchant(group.merchantId) : feeForMerchant;
-    deliveryFeeCents += rule?.mode === 'PERCENTAGE'
-      ? Math.floor((subtotal * rule.value + 5000) / 10000)
-      : (rule?.value ?? rule ?? 0);
-  }
-  return {
-    foodCents, boxFeeCents, deliveryFeeCents,
-    totalCents: foodCents + boxFeeCents + deliveryFeeCents, merchantCount: grouped.length
-  };
+function totals(items, feeForMerchant, mode, additionalFeeCents) {
+  return quoteGroups(groups(items), feeForMerchant, mode, additionalFeeCents).totals;
+}
+
+// 只传入参与结算的商户，明细和合计共用同一份报价。旧接口未返回加收费时沿用各店规则。
+function quoteGroups(grouped, feeForMerchant, mode = 'delivery', additionalFeeCents) {
+  const totals = { foodCents: 0, boxFeeCents: 0, deliveryFeeCents: 0, totalCents: 0, merchantCount: grouped.length };
+  const byMerchant = new Map();
+  grouped.forEach(({ merchantId, items }, index) => {
+    const foodCents = items.reduce((sum, item) => sum + item.priceCents * item.quantity, 0);
+    const boxFeeCents = mode === 'pickup' ? 0
+      : items.reduce((sum, item) => sum + (item.boxFeeCents || 0) * item.quantity, 0);
+    const additional = index > 0 && additionalFeeCents != null && mode !== 'pickup';
+    let deliveryFeeCents = 0;
+    if (additional) {
+      deliveryFeeCents = additionalFeeCents;
+    } else if (mode !== 'pickup') {
+      const rule = typeof feeForMerchant === 'function' ? feeForMerchant(merchantId) : feeForMerchant;
+      deliveryFeeCents = rule?.mode === 'PERCENTAGE'
+        ? Math.floor((foodCents * rule.value + 5000) / 10000)
+        : (rule?.value ?? rule ?? 0);
+    }
+    const totalCents = foodCents + boxFeeCents + deliveryFeeCents;
+    byMerchant.set(merchantId, { foodCents, boxFeeCents, deliveryFeeCents, totalCents, additional });
+    totals.foodCents += foodCents;
+    totals.boxFeeCents += boxFeeCents;
+    totals.deliveryFeeCents += deliveryFeeCents;
+    totals.totalCents += totalCents;
+  });
+  return { totals, byMerchant };
 }
 function feeRule(merchant, config) {
   return merchant?.deliveryFeeRule ?? merchant?.deliveryFeeCents ?? config?.deliveryFeeRule ?? config?.deliveryFeeCents ?? 0;
@@ -48,6 +58,8 @@ function change(items, row, delta, product, mode) {
 }
 
 function add(items, product, merchant, delta = 1, mode, choices = [], editing) {
+  // 修改规格保留加入顺序，合并相同组合时保留两行中更早的位置。
+  const editIndex = editing ? items.indexOf(editing) : items.length;
   const rest = items.filter(item => item !== editing);
   const current = rest.find(item => item.productId === product.id && item.merchantId === merchant.id
     && options.identity(item.choices) === options.identity(choices));
@@ -57,12 +69,17 @@ function add(items, product, merchant, delta = 1, mode, choices = [], editing) {
     if (delta > 0 && options.review(current, product, count(rest, product.id)).issue) {
       throw new Error('已有组合失效，请先在购物车重选');
     }
+    const currentIndex = rest.indexOf(current);
+    if (editIndex >= 0 && editIndex < currentIndex) {
+      rest.splice(currentIndex, 1);
+      rest.splice(editIndex, 0, current);
+    }
     return change(rest, current, delta, product, mode);
   }
   if (delta <= 0 || room <= 0) return items;
   const quote = options.quote(product, choices.map(c => c.id));
   if (quote.issue) throw new Error(quote.issue);
-  rest.push({
+  rest.splice(editIndex < 0 ? rest.length : editIndex, 0, {
     productId: product.id, merchantId: merchant.id, merchantName: merchant.name,
     name: product.name, description: product.description, priceCents: quote.priceCents,
     boxFeeCents: product.boxFeeCents || 0, choices: quote.choices,
@@ -81,4 +98,4 @@ function groups(items) {
   });
   return [...result.values()];
 }
-module.exports = { read, save, totals, feeRule, add, groups, count, review, change };
+module.exports = { read, save, totals, quoteGroups, feeRule, add, groups, count, review, change };

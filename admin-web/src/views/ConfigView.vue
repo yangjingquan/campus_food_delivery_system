@@ -6,7 +6,7 @@ import ListPagination from '../components/ListPagination.vue'
 import { useListPagination } from '../domain/useListPagination'
 import { useAuthStore } from '../stores/auth'
 import { money } from '../domain/rules'
-import { configPricing, formatPricing, pricingAmount, pricingForm, pricingPayload, type Pricing } from '../domain/pricing'
+import { configPricing, formatPricing, maxFixedAmount, pricingAmount, pricingForm, pricingPayload, type Pricing } from '../domain/pricing'
 import PricingFields from '../components/PricingFields.vue'
 import type { ConfigSnapshot } from '../domain/types'
 
@@ -26,6 +26,10 @@ const printingSaving = ref(false)
 const printingEditable = computed(() => auth.can('config.edit') && !!savedPrinting.value)
 const printingChanged = computed(() => printingForm.appId.trim() !== savedPrinting.value?.appId || !!printingForm.appSecret)
 const needsPrintingSecret = computed(() => !savedPrinting.value?.appSecretSet || printingForm.appId.trim() !== savedPrinting.value.appId)
+const additionalFee = ref<number>()
+const supportsAdditionalFee = ref(false)
+const validAdditionalFee = computed(() => !supportsAdditionalFee.value ||
+  (additionalFee.value != null && additionalFee.value >= 0 && additionalFee.value <= maxFixedAmount))
 const supportsSettlementWait = ref(false)
 const form = reactive({
   version: '', regularBatch: 30, peakBatch: 20,
@@ -90,6 +94,8 @@ function setForm(config: ConfigSnapshot) {
     riderSettlementWaitMinutes: config.riderSettlementWaitMinutes,
   })
   supportsSettlementWait.value = config.merchantSettlementWaitMinutes != null && config.riderSettlementWaitMinutes != null
+  supportsAdditionalFee.value = config.additionalMerchantFeeCents != null
+  additionalFee.value = config.additionalMerchantFeeCents == null ? undefined : config.additionalMerchantFeeCents / 100
   supportsPricing.value = config.pricing != null
   pricing.value = pricingForm(configPricing(config))
 }
@@ -98,6 +104,7 @@ async function save() {
   try {
     const rules = validPricing.value
     if (!rules) return ElMessage.warning('请填写三项计费规则')
+    if (!validAdditionalFee.value) return ElMessage.warning('请填写跨商家配送加收费')
     if (!validSettlementWaits.value) return ElMessage.warning('请填写商户和骑手的结算等待时长')
     if (scheduleError.value) {
       ElMessage.warning(scheduleError.value)
@@ -108,7 +115,8 @@ async function save() {
     const amounts = supportsPricing.value ? { pricing: rules } : {
       feeCents: rules.fee.value, foodRate: rules.food.value / 100, deliveryRate: rules.delivery.value / 100,
     }
-    await adminApi.action('config.save', { patch: { ...form, ...amounts } })
+    const additionalMerchantFeeCents = additionalFee.value == null ? undefined : Math.round(additionalFee.value * 100)
+    await adminApi.action('config.save', { patch: { ...form, ...amounts, additionalMerchantFeeCents } })
     ElMessage.success('运营配置已保存，新版本仅用于后续业务。')
     await load()
   } catch (error) {
@@ -154,6 +162,13 @@ onMounted(() => { void load() })
           <PricingFields :form="pricing" :lock-mode="!supportsPricing" />
         </div>
         <p v-if="!supportsPricing" class="pricing-compatibility">当前接口支持固定配送费和比例抽成。</p>
+        <el-form-item v-if="supportsAdditionalFee" label="跨商家配送加收费" required>
+          <el-input-number v-model="additionalFee" :min="0" :max="maxFixedAmount" :precision="2" :step="0.01"
+            controls-position="right"><template #suffix>元/家</template></el-input-number>
+        </el-form-item>
+        <p v-if="supportsAdditionalFee" class="pricing-compatibility">
+          按加入购物车的顺序，首家参与结算的商户按原规则计费，其余每家只收此固定金额。设为 0 时不加收。
+        </p>
         <div class="config-subhead">配送时段与发车批次</div>
         <el-form-item label="配送服务时段"><div class="time-range"><el-time-select v-model="form.serviceStart" start="00:00" step="00:15" end="23:45" /><span>至</span><el-time-select v-model="form.serviceEnd" start="00:00" step="00:15" end="23:45" /></div></el-form-item>
         <el-form-item label="常规批次间隔"><el-input-number v-model="form.regularBatch" :min="1" :max="1440" controls-position="right"><template #suffix>分钟</template></el-input-number></el-form-item>
@@ -208,7 +223,7 @@ onMounted(() => { void load() })
         <el-form-item label="支付后接单超时"><el-input-number v-model="form.acceptTimeout" :min="1" :max="1440" controls-position="right"><template #suffix>分钟</template></el-input-number></el-form-item>
         <el-form-item label="管理员提醒间隔"><el-input-number v-model="form.reminderInterval" :min="1" :max="1440" controls-position="right"><template #suffix>分钟</template></el-input-number></el-form-item>
       </el-form>
-      <div class="config-actions"><el-button :disabled="saving" @click="reset">取消修改</el-button><el-button v-if="auth.can('config.edit')" type="primary" :loading="saving" :disabled="loading || !!scheduleError || !validPricing || !validSettlementWaits" @click="save">保存并生成新版本</el-button></div>
+      <div class="config-actions"><el-button :disabled="saving" @click="reset">取消修改</el-button><el-button v-if="auth.can('config.edit')" type="primary" :loading="saving" :disabled="loading || !!scheduleError || !validPricing || !validAdditionalFee || !validSettlementWaits" @click="save">保存并生成新版本</el-button></div>
     </section>
     <section class="panel-card config-form-panel" aria-labelledby="printing-title">
       <div class="section-heading">
@@ -241,7 +256,7 @@ onMounted(() => { void load() })
     <aside class="config-aside">
       <section class="panel-card rule-preview">
         <h3>金额分配预览</h3>
-        <template v-if="preview"><p>以餐品 ¥20.00、配送费 {{ preview.fee }} 为例</p>
+        <template v-if="preview"><p>以单店餐品 ¥20.00、配送费 {{ preview.fee }} 为例</p>
         <div class="preview-row"><span>商户应得</span><strong>{{ preview.merchant }}</strong></div>
         <div class="preview-row"><span>骑手应得</span><strong>{{ preview.rider }}</strong></div>
         <div class="preview-row"><span>平台收入</span><strong>{{ preview.platform }}</strong></div>
@@ -251,7 +266,19 @@ onMounted(() => { void load() })
       <section class="panel-card history-panel">
         <div class="section-heading"><div><h3>配置变更记录</h3></div><el-icon><Clock /></el-icon></div>
         <el-empty v-if="!history.length" description="暂无变更记录" :image-size="70" />
-        <div v-for="item in pageRows" :key="item.version" class="history-item"><div><strong>{{ item.version }}</strong><el-tag size="small" type="info" effect="light">历史版本</el-tag></div><p>{{ item.operator }} · {{ new Date(item.effectiveAt).toLocaleString('zh-CN') }}</p><small>配送费 {{ formatPricing(item.pricing.fee) }} · 餐品抽成 {{ formatPricing(item.pricing.food) }} · 配送抽成 {{ formatPricing(item.pricing.delivery) }}</small><p v-if="item.merchantSettlementWaitMinutes != null && item.riderSettlementWaitMinutes != null" class="history-peaks">商户等待 {{ item.merchantSettlementWaitMinutes }} 分钟 · 骑手等待 {{ item.riderSettlementWaitMinutes }} 分钟</p><p class="history-peaks">高峰 {{ item.peakPeriods?.map(period => `${period.start}–${period.end}`).join('、') || '未设置' }}</p></div>
+        <div v-for="item in pageRows" :key="item.version" class="history-item">
+          <div><strong>{{ item.version }}</strong><el-tag size="small" type="info" effect="light">历史版本</el-tag></div>
+          <p>{{ item.operator }} · {{ new Date(item.effectiveAt).toLocaleString('zh-CN') }}</p>
+          <small>
+            配送费 {{ formatPricing(item.pricing.fee) }}
+            <template v-if="item.additionalMerchantFeeCents != null"> · 跨商家加收 {{ money(item.additionalMerchantFeeCents) }}/家</template>
+            · 餐品抽成 {{ formatPricing(item.pricing.food) }} · 配送抽成 {{ formatPricing(item.pricing.delivery) }}
+          </small>
+          <p v-if="item.merchantSettlementWaitMinutes != null && item.riderSettlementWaitMinutes != null" class="history-peaks">
+            商户等待 {{ item.merchantSettlementWaitMinutes }} 分钟 · 骑手等待 {{ item.riderSettlementWaitMinutes }} 分钟
+          </p>
+          <p class="history-peaks">高峰 {{ item.peakPeriods?.map(period => `${period.start}–${period.end}`).join('、') || '未设置' }}</p>
+        </div>
         <ListPagination v-model:page="page" v-model:page-size="pageSize" :total="total"
           :disabled="loading" label="运营配置变更记录分页" />
       </section>

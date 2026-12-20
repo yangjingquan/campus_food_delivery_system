@@ -107,6 +107,7 @@ export interface ConfigSnapshot {
   version: string
   pricing?: Pricing | null
   feeCents: number
+  additionalMerchantFeeCents?: number
   foodRate: number
   deliveryRate: number
   regularBatch: number

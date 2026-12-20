@@ -51,9 +51,10 @@ Page({
         ...item, unavailable: item.unavailable || !merchants.get(item.merchantId)?.open
       }));
       const fee = merchantId => cart.feeRule(merchants.get(merchantId), config);
-      const totals = cart.totals(this.items, fee, mode);
-      const groups = cart.groups(this.items).map(group => {
-        const amounts = cart.totals(group.items, fee, mode);
+      const grouped = cart.groups(this.items);
+      const { totals, byMerchant } = cart.quoteGroups(grouped, fee, mode, config.additionalMerchantFeeCents);
+      const groups = grouped.map(group => {
+        const amounts = byMerchant.get(group.merchantId);
         const minimum = this.data.pickup ? 0 : (merchants.get(group.merchantId)?.minimumOrderCents || 0);
         const shortfall = minimum - amounts.foodCents;
         return {
@@ -63,7 +64,7 @@ Page({
             picture: photo(item.photoPath, item.artwork), fallback: illustration(item.artwork)
           })),
           boxText: amounts.boxFeeCents ? money(amounts.boxFeeCents) : '',
-          feeText: money(amounts.deliveryFeeCents),
+          feeText: money(amounts.deliveryFeeCents), additional: amounts.additional,
           orderText: money(amounts.totalCents),
           minimumText: minimum ? money(minimum) : '',
           shortfallText: shortfall > 0 ? money(shortfall) : ''

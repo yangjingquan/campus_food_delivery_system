@@ -77,6 +77,20 @@ test('复制只继承配置，不沿用选项标识或来源基础价', () => {
   assert.equal(original.optionGroups[0].options[0].extraCents, 0);
 });
 
+test('修改首品规格或合并重复组合后仍保留首家商户', () => {
+  const p = menu();
+  const first = options.quote(p, ['a','c']).choices;
+  const second = options.quote(p, ['a','d']).choices;
+  let rows = cart.add([], p, { id: 'M' }, 1, 'delivery', first);
+  rows.push({ merchantId: 'N', productId: 'P2', quantity: 1 });
+  rows = cart.add(rows, p, { id: 'M' }, 1, 'delivery', second, rows[0]);
+  assert.equal(rows[0].merchantId, 'M');
+  rows = cart.add(rows, p, { id: 'M' }, 1, 'delivery', first);
+  rows = cart.add(rows, p, { id: 'M' }, 1, 'delivery', first, rows[0]);
+  assert.deepEqual(rows.map(row => row.merchantId), ['M', 'N']);
+  assert.equal(rows[0].quantity, 2);
+});
+
 test('同价换口味分行，重选后合并，数量和改价按组合校验', () => {
   const p = menu();
   const merchant = { id: 'M' };

@@ -36,17 +36,22 @@ Page({
       const lines = cart.review(group.items, merchant?.products || []).map(item => ({
         ...item, picture: display.photo(item.photoPath, item.artwork), fallback: display.illustration(item.artwork)
       }));
-      const { foodCents, boxFeeCents, deliveryFeeCents } = cart.totals(lines, fee);
+      const { foodCents, boxFeeCents } = cart.totals(lines, 0);
       const shortfall = (merchant?.minimumOrderCents || 0) - foodCents;
       return {
         ...group, items: lines, needsReview: lines.some(item => item.issue),
         eligible: !!merchant?.open && shortfall <= 0 && !lines.some(item => item.issue),
         shortfallText: shortfall > 0 ? display.money(shortfall) : '',
-        boxText: boxFeeCents ? display.money(boxFeeCents) : '', feeText: display.money(deliveryFeeCents)
+        boxText: boxFeeCents ? display.money(boxFeeCents) : ''
       };
     });
     const eligibleGroups = groups.filter(group => group.eligible);
-    const totals = cart.totals(eligibleGroups.flatMap(group => group.items), fee);
+    const { totals, byMerchant } = cart.quoteGroups(eligibleGroups, fee, 'delivery', this.config?.additionalMerchantFeeCents);
+    for (const group of eligibleGroups) {
+      const amounts = byMerchant.get(group.merchantId);
+      group.feeText = display.money(amounts.deliveryFeeCents);
+      group.additional = amounts.additional;
+    }
     this.setData({
       groups, checkoutCount: eligibleGroups.length,
       foodText: display.money(totals.foodCents), feeText: display.money(totals.deliveryFeeCents),

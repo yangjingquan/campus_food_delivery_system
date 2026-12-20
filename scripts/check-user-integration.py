@@ -100,6 +100,7 @@ try:
         if any(shop['id'] == 'M03' and shop['products'] for shop in catalog['merchants']): break
         time.sleep(1)
     else: raise RuntimeError('local demo catalogue was not seeded')
+    assert config['additionalMerchantFeeCents'] == 100, config
     assert config['appId'] == 'wxb2ef21a4d9800f4e' and config['paymentMode'] == 'mock'
     token = expect(200, call('POST', '/api/user/v1/auth/wechat', {'code': 'local-user-it-01'}), 'mock login')['token']
     avatar = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aE1sAAAAASUVORK5CYII=')
@@ -127,7 +128,8 @@ try:
     assert refunded['status'] == 'REFUND_SUCCEEDED', refunded
 
     multi = expect(200, call('POST', '/api/user/v1/checkout', {'addressId': address['id'], 'requestKey': 'multi_test_001', 'items': [{'productId': 'P-M03-002', 'quantity': 1}, {'productId': 'P-M04-001', 'quantity': 1}]}, token), 'multi-store checkout')
-    assert (multi['foodCents'], multi['deliveryFeeCents'], multi['totalCents'], multi['merchantCount']) == (3400, 800, 4200, 2), multi
+    assert (multi['foodCents'], multi['deliveryFeeCents'], multi['totalCents'], multi['merchantCount']) == (3400, 500, 3900, 2), multi
+    assert [order['deliveryFeeCents'] for order in multi['merchantOrders']] == [400, 100], multi
     expect(200, call('POST', '/api/user/v1/payments/' + multi['payment']['id'] + '/mock-success', {}, token), 'multi-store mock payment')
     order_id = multi['merchantOrders'][0]['id']
     aftersale_order = multi['merchantOrders'][1]['id']
@@ -139,7 +141,7 @@ try:
     assert approved['status'] == 'REFUND_SUCCEEDED', approved
     closed = expect(200, call('GET', '/api/user/v1/orders/' + aftersale_order, token=token), 'partially refunded merchant order closed')
     untouched = expect(200, call('GET', '/api/user/v1/orders/' + order_id, token=token), 'other merchant order unaffected')
-    assert closed['fulfillStatus'] == 'CLOSED' and closed['refundedCents'] == 900 and closed['foodRefundedCents'] == 500, closed
+    assert closed['fulfillStatus'] == 'CLOSED' and closed['refundedCents'] == 600 and closed['foodRefundedCents'] == 500, closed
     assert untouched['fulfillStatus'] == 'AWAITING_MERCHANT' and untouched['refundedCents'] == 0, untouched
     near_deadline = int(time.time() * 1000) - 24 * 60 * 60 * 1000 + 4000
     root_sql('UPDATE `' + database + '`.user_order_detail SET first_closed_at=' + str(near_deadline) + " WHERE order_id='" + aftersale_order + "'")
@@ -147,7 +149,7 @@ try:
     again = expect(200, call('POST', '/api/user/v1/orders/' + aftersale_order + '/aftersales', {'type': 'partial', 'amountCents': 300, 'reason': '二次部分退款'}, token), 'second partial refund inside original window')
     expect(200, call('POST', '/internal/v1/aftersales/' + again['id'] + '/decision', {'decision': 'approve'}, key=internal_key), 'approve second partial refund')
     after_second = expect(200, call('GET', '/api/user/v1/orders/' + aftersale_order, token=token), 'first closure time is retained')
-    assert after_second['firstClosedAt'] == near_deadline and after_second['refundedCents'] == 1200 and after_second['foodRefundedCents'] == 800, after_second
+    assert after_second['firstClosedAt'] == near_deadline and after_second['refundedCents'] == 900 and after_second['foodRefundedCents'] == 800, after_second
     time.sleep(5)
     expect(410, call('POST', '/api/user/v1/orders/' + aftersale_order + '/aftersales', {'type': 'partial', 'amountCents': 100, 'reason': '过期边界测试'}, token), 'second refund does not reset 24-hour window')
     for status, extra in [('PREPARING_FOOD', {}), ('AWAITING_RIDER', {}), ('DELIVERING', {'riderName': '测试骑手'})]:

@@ -184,6 +184,8 @@ public class BusinessServiceImpl implements IBusinessService {
                     number(c, "peakBatch", 1, 1440), accept = number(c, "acceptTimeout", 1, 1440), reminder =
                     number(c, "reminderInterval", 1, 1440);
             var previous = operations.selectById(id);
+            int additionalFee = c.containsKey("additionalMerchantFeeCents")
+                ? number(c, "additionalMerchantFeeCents", 0, Integer.MAX_VALUE) : previous.getAdditionalMerchantFeeCents();
             int merchantWait = c.containsKey("merchantSettlementWaitMinutes")
                 ? number(c, "merchantSettlementWaitMinutes", 0, Integer.MAX_VALUE) : previous.getMerchantSettlementWaitMinutes();
             int riderWait = c.containsKey("riderSettlementWaitMinutes")
@@ -198,7 +200,7 @@ public class BusinessServiceImpl implements IBusinessService {
             // 保留旧字段以兼容已有客户端，无高峰时段时使用零长度窗口。
             String ps = periods.isEmpty() ? start : periods.getFirst().get("start");
             String pe = periods.isEmpty() ? start : periods.getFirst().get("end");
-            db.insertOperationsConfig(fixedValue(rules.fee()) == null ? 0 : rules.fee().value(),
+            db.insertOperationsConfig(fixedValue(rules.fee()) == null ? 0 : rules.fee().value(), additionalFee,
                 rateValue(rules.food()), rateValue(rules.delivery()),
                 rules.fee().mode() == Mode.PERCENTAGE ? rules.fee().value() : null,
                 fixedValue(rules.food()), fixedValue(rules.delivery()),

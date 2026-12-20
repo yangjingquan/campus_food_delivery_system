@@ -3,13 +3,16 @@ package com.campusfood.admin.domain;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 
-/** 运营配置表中用于版本锁定和保留原有结算时长的字段。 */
+/** 锁定运营版本，并为旧客户端保留未提交的加收费和结算等待时长。 */
 @TableName("operations_config")
 public class OperationsConfig {
     @TableId
     private Long id;
+    private Integer additionalMerchantFeeCents;
     private int merchantSettlementWaitMinutes;
     private int riderSettlementWaitMinutes;
+
+    public Integer getAdditionalMerchantFeeCents() { return additionalMerchantFeeCents; }
 
     public Long getId() {
         return id;
