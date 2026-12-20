@@ -3,9 +3,9 @@
 <mapper namespace="com.campusfood.merchant.mapper.FoodCategoryMapper">
     <resultMap id="foodCategoryVoMap" type="com.campusfood.merchant.domain.vo.FoodCategoryVo">
         <constructor>
-            <arg column="id" javaType="long"/>
+            <arg column="id" javaType="_long"/>
             <arg column="name" javaType="java.lang.String"/>
-            <arg column="product_count" javaType="long"/>
+            <arg column="product_count" javaType="_long"/>
         </constructor>
     </resultMap>
 

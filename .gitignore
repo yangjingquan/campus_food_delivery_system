@@ -2,6 +2,10 @@
 .env
 .env.tmp.*
 merchant-api/src/test/*
+merchant-api/src/test/java/**/*
+!merchant-api/src/test/java/
+!merchant-api/src/test/java/**/
+!merchant-api/src/test/java/com/campusfood/merchant/mapper/FoodCategoryMapperTest.java
 user-api/src/test/*
 rider-api/src/test/
 user-api/src/test/java/**/*
