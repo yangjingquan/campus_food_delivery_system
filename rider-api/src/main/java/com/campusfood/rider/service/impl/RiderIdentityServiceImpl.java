@@ -59,10 +59,10 @@ public class RiderIdentityServiceImpl implements IRiderIdentityService {
     @Override
     @Transactional
     public Map<String, Object> login(String code) {
-        String openid = wechat.exchange(Inputs.required(code, 256, "微信登录凭证"));
+        var identity = wechat.exchange(Inputs.required(code, 256, "微信登录凭证"));
         String candidate = "R" + UUID.randomUUID().toString().replace("-", "").substring(0, 30);
-        identityMapper.upsertIdentity(candidate, wechat.appId(), openid);
-        String id = identityMapper.findIdByAppIdAndOpenid(wechat.appId(), openid);
+        identityMapper.upsertIdentity(candidate, identity.appId(), identity.openId());
+        String id = identityMapper.findIdByAppIdAndOpenid(identity.appId(), identity.openId());
         byte[] random = new byte[32];
         RANDOM.nextBytes(random);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(random);

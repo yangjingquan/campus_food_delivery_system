@@ -41,12 +41,18 @@ Schedule a maintenance window and pause merchant withdrawals and the old payout 
 
 Existing transfer orders with a WeChat channel record use that record's recipient. Reviewers can reject historical applications pending review and return historical applications pending payout when the recipient and the transfer record are both missing.
 
+## Shared mini-program credentials
+
+For existing installations deploy user-api first so Flyway V22 adds the nullable user_profile.app_id column before admin-api reads it. Then deploy admin-api, merchant-api and rider-api and release the mini program. Keep the shared master key file mounted. No AppID or AppSecret environment settings are needed.
+
+Save the credentials in the admin console. New logins read the latest version without a restart. Historical user profiles acquire their AppID on the next successful login with the same OpenID. Users must sign in again before binding these profiles. Changing the AppID invalidates sessions of other apps and may require new merchant or rider bindings. Existing payments retain their configuration version.
+
 ## Enable the merchant API route
 
 1. Run the `campus-food-merchant-api` and `campus-food-gateway` Jenkins jobs from a revision that includes the merchant service and the gateway's `/api/merchant/**` route.
 2. On the production host, update the active `cfdapi.conf` for `shop-nginx` with the `/api/merchant/` location from `cfdapi.nginx.conf`. Preserve host-specific settings and existing certificate files. Run `docker exec shop-nginx nginx -t` before reloading with `docker exec shop-nginx nginx -s reload`.
 3. Verify that an empty JSON body sent to `POST https://cfdapi.nexbyte.top/api/merchant/v1/auth/login` returns HTTP 400 with a JSON response. Verify that the existing user configuration endpoint still returns 200.
-4. Save the shared mini-program AppID and AppSecret in the admin console. All three role APIs use `WECHAT_USER_APP_ID`, which must match `miniprograms/user/project.config.json`. Then retry each role with a fresh WeChat login code.
+4. Save the shared mini-program AppID and AppSecret in the admin console. The configured AppID must match `miniprograms/user/project.config.json`. Then retry each role with a fresh WeChat login code.
 
 ## Redis account
 

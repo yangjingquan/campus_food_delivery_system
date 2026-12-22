@@ -14,11 +14,13 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.campusfood.domain.PricingRules.Rule;
+import com.campusfood.domain.WechatIdentity;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Base64;
@@ -84,6 +86,37 @@ class PricingSettlementMysqlTest {
     }
 
     @Test
+    void switchingAppInvalidatesOldSessionsAndKeepsHistoricalOpenIdsSeparate() {
+        new TransactionTemplate(manager).executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            String first = "wx1111111111111111";
+            String second = "wx2222222222222222";
+            String save = "INSERT INTO wechat_config(user_app_id,operator) VALUES(?, 'login-test')";
+            db.update(save, first);
+            db.update("INSERT INTO user_profile(openid) VALUES('legacy-openid')");
+            var identities = mock(IWechatIdentityService.class);
+            when(identities.exchangeCode("one")).thenReturn(new WechatIdentity(first, "legacy-openid"));
+            when(identities.exchangeCode("two")).thenReturn(new WechatIdentity(second, "new-openid"));
+            var profiles = mapper(UserProfileMapper.class);
+            var auth = new AuthServiceImpl(mapper(UserSessionMapper.class), mapper(AuthMapper.class),
+                    identities, new ProfileServiceImpl(profiles));
+            ReflectionTestUtils.setField(auth, "sessionHours", 24);
+            String token = (String) auth.login("one").get("token");
+            long original = auth.principal(token).userId();
+            assertEquals("legacy-openid", profiles.findOpenidByAppId(original, first));
+            db.update(save, first);
+            assertEquals(original, auth.principal(token).userId());
+            db.update(save, second);
+            assertEquals(401, assertThrows(ResponseStatusException.class,
+                    () -> auth.principal(token)).getStatusCode().value());
+            assertNull(profiles.findOpenidByAppId(original, second));
+            long current = auth.principal((String) auth.login("two").get("token")).userId();
+            assertTrue(current != original);
+            assertEquals("new-openid", profiles.findOpenidByAppId(current, second));
+        });
+    }
+
+    @Test
     void completedDeliveryPhotoIsAvailableOnlyToTheOrderingUser() {
         scenario(f -> {
             var payment = f.single(false, 2400);
@@ -100,10 +133,10 @@ class PricingSettlementMysqlTest {
             assertEquals(true, f.orders.detail(f.user, orderId).get("deliveryPhotoAvailable"));
 
             var identities = mock(IWechatIdentityService.class);
-            when(identities.exchangeCode("owner")).thenReturn("pricing-integration");
-            when(identities.exchangeCode("other-user")).thenReturn("pricing-photo-other-user");
+            when(identities.exchangeCode("owner")).thenReturn(new WechatIdentity("", "pricing-integration"));
+            when(identities.exchangeCode("other-user")).thenReturn(new WechatIdentity("", "pricing-photo-other-user"));
             var profiles = new ProfileServiceImpl(mapper(UserProfileMapper.class));
-            var auth = new AuthServiceImpl(mapper(UserProfileMapper.class), mapper(UserSessionMapper.class),
+            var auth = new AuthServiceImpl(mapper(UserSessionMapper.class),
                 mapper(AuthMapper.class), identities, profiles);
             ReflectionTestUtils.setField(auth, "sessionHours", 24);
             var controller = new UserOrderController(auth, f.orders, f.delivery);

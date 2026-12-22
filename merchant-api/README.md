@@ -1,6 +1,6 @@
 # 商户端开发与联调
 
-微信开发者工具导入统一工程 `miniprograms/user`，商户端代码在 `merchant` 分包，AppID 沿用「寝食记」的 `wxb2ef21a4d9800f4e`。商户 API 使用父工程的 Spring Boot 4、Nacos、MySQL 和 Flyway，HTTP 路径为 `/api/merchant/v1`。微信登录实时读取管理后台最新的统一小程序配置，使用管理端的同一只读主密钥文件解密。`project.config.json`、部署变量 `WECHAT_USER_APP_ID` 和管理后台的统一小程序 AppID 须一致。
+微信开发者工具导入统一工程 `miniprograms/user`，商户端代码在 `merchant` 分包。商户 API 使用父工程的 Spring Boot 4、Nacos、MySQL 和 Flyway，HTTP 路径为 `/api/merchant/v1`。微信登录实时读取管理后台最新的统一小程序配置，使用管理端的同一只读主密钥文件解密。`project.config.json` 和管理后台的统一小程序 AppID 须一致。
 
 ## 本地启动
 

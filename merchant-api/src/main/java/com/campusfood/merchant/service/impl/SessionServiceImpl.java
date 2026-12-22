@@ -32,9 +32,9 @@ public class SessionServiceImpl implements ISessionService {
 
     @Override
     public Map<String, Object> login(Map<String, Object> body) {
-        String openId = wechat.exchange(Inputs.text(body, "code", "微信登录凭证", 256, true));
-        sessions.ensureIdentity(wechat.appId(), openId);
-        long identityId = sessions.identityId(wechat.appId(), openId);
+        var identity = wechat.exchange(Inputs.text(body, "code", "微信登录凭证", 256, true));
+        sessions.ensureIdentity(identity.appId(), identity.openId());
+        long identityId = sessions.identityId(identity.appId(), identity.openId());
         byte[] bytes = new byte[32];
         random.nextBytes(bytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);

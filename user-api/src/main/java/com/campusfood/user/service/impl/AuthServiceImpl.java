@@ -1,10 +1,8 @@
 package com.campusfood.user.service.impl;
 
-import com.campusfood.user.domain.UserProfile;
 import com.campusfood.user.domain.UserSession;
 import com.campusfood.user.domain.dto.Principal;
 import com.campusfood.user.mapper.AuthMapper;
-import com.campusfood.user.mapper.UserProfileMapper;
 import com.campusfood.user.mapper.UserSessionMapper;
 import com.campusfood.user.service.IAuthService;
 import com.campusfood.user.service.IProfileService;
@@ -18,7 +16,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,7 +23,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class AuthServiceImpl implements IAuthService {
-    private final UserProfileMapper userProfileMapper;
     private final UserSessionMapper userSessionMapper;
     private final AuthMapper authMapper;
     private final IWechatIdentityService wechatIdentityService;
@@ -34,9 +30,8 @@ public class AuthServiceImpl implements IAuthService {
     private final SecureRandom random = new SecureRandom();
     @Value("${app.session-hours:24}") private int sessionHours;
 
-    public AuthServiceImpl(UserProfileMapper userProfileMapper, UserSessionMapper userSessionMapper,
+    public AuthServiceImpl(UserSessionMapper userSessionMapper,
             AuthMapper authMapper, IWechatIdentityService wechatIdentityService, IProfileService profileService) {
-        this.userProfileMapper = userProfileMapper;
         this.userSessionMapper = userSessionMapper;
         this.authMapper = authMapper;
         this.wechatIdentityService = wechatIdentityService;
@@ -46,17 +41,11 @@ public class AuthServiceImpl implements IAuthService {
     @Override
     @Transactional
     public Map<String, Object> login(String code) {
-        String openid = wechatIdentityService.exchangeCode(code);
-        Long userId = userProfileMapper.findIdByOpenid(openid);
+        var identity = wechatIdentityService.exchangeCode(code);
+        authMapper.registerIdentity(identity.appId(), identity.openId());
+        Long userId = authMapper.findIdentity(identity.appId(), identity.openId());
         if (userId == null) {
-            try {
-                var profile = new UserProfile();
-                profile.setOpenid(openid);
-                userProfileMapper.insert(profile);
-            } catch (DuplicateKeyException ignored) {
-                // A simultaneous login may have created the profile first.
-            }
-            userId = userProfileMapper.findIdByOpenid(openid);
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "微信身份与小程序不匹配，请重新登录");
         }
 
         byte[] bytes = new byte[32];

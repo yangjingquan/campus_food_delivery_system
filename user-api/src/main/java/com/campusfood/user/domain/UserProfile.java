@@ -9,6 +9,7 @@ import com.baomidou.mybatisplus.annotation.TableName;
 public class UserProfile {
     @TableId(type = IdType.AUTO)
     private Long id;
+    private String appId;
     private String openid;
     private String displayName;
     private byte[] avatarData;
@@ -16,6 +17,8 @@ public class UserProfile {
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
+    public String getAppId() { return appId; }
+    public void setAppId(String appId) { this.appId = appId; }
     public String getOpenid() { return openid; }
     public void setOpenid(String openid) { this.openid = openid; }
     public String getDisplayName() { return displayName; }

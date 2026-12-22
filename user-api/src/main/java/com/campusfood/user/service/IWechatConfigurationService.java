@@ -1,8 +1,8 @@
 package com.campusfood.user.service;
 
+import com.campusfood.domain.WechatCredentials;
 import com.campusfood.user.domain.dto.PaymentCredentials;
 import com.campusfood.user.domain.dto.TransferConfiguration;
-import com.campusfood.user.domain.dto.WechatCredentials;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 

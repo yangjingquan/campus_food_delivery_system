@@ -141,3 +141,22 @@ test('直达商户订单页时先检查审核，再决定是否执行原页面�
   assert.deepEqual(events, ['O1', 'show']);
   assert.equal(roles.activeRole(), 'merchant');
 });
+
+test('切换小程序时清理三端登录凭据，同一个 AppID 重启时保留会话', t => {
+  const { storage } = setup(t, 'merchant');
+  const { apiEnvironment } = require('../utils/merchant/config');
+  let app;
+  global.App = options => { app = options; };
+  t.after(() => { delete global.App; });
+  wx.getAccountInfoSync = () => ({ miniProgram: { appId: 'wx2222222222222222' } });
+  require('../app');
+  app.getConfig = async () => ({});
+  const keys = ['userToken', 'merchant-session:' + apiEnvironment, 'campus-rider-token', 'checkoutAttempt'];
+  storage.set('sessionAppId', 'wx1111111111111111');
+  keys.forEach(key => storage.set(key, 'old'));
+  app.onLaunch({});
+  keys.forEach(key => assert.equal(storage.has(key), false));
+  keys.forEach(key => storage.set(key, 'current'));
+  app.onLaunch({});
+  keys.forEach(key => assert.equal(storage.get(key), 'current'));
+});

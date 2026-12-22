@@ -1,6 +1,6 @@
 package com.campusfood.user.service.impl;
 
-import com.campusfood.user.domain.dto.WechatCredentials;
+import com.campusfood.domain.WechatCredentials;
 import com.campusfood.user.mapper.MerchantMapper;
 import com.campusfood.user.service.IStoreOrderingCodeService;
 import com.campusfood.user.service.IWechatConfigurationService;

@@ -7,7 +7,11 @@ merchant-api/src/test/java/**/*
 !merchant-api/src/test/java/**/
 !merchant-api/src/test/java/com/campusfood/merchant/mapper/FoodCategoryMapperTest.java
 user-api/src/test/*
-rider-api/src/test/
+rider-api/src/test/*
+!rider-api/src/test/java/
+rider-api/src/test/java/**/*
+!rider-api/src/test/java/**/
+!rider-api/src/test/java/com/campusfood/rider/service/WechatReminderTest.java
 user-api/src/test/java/**/*
 !user-api/src/test/java/
 !user-api/src/test/java/**/
@@ -16,3 +20,7 @@ user-api/src/test/java/**/*
 !user-api/src/test/java/com/campusfood/user/service/OrderServiceTest.java
 !user-api/src/test/java/com/campusfood/user/service/PricingSettlementMysqlTest.java
 user-api/target/*
+!user-api/src/test/java/com/campusfood/user/service/WechatConfigurationServiceTest.java
+!user-api/src/test/java/com/campusfood/user/service/WechatIdentityServiceTest.java
+!user-api/src/test/java/com/campusfood/user/service/StoreOrderingCodeTest.java
+!merchant-api/src/test/java/com/campusfood/merchant/service/WechatLoginTest.java

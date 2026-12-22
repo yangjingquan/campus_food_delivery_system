@@ -24,7 +24,7 @@
     </select>
 
     <select id="findUserOpenId" resultType="java.lang.String">
-        SELECT openid FROM user_profile WHERE id=#{userId}
+        SELECT openid FROM user_profile WHERE id=#{userId} AND app_id=#{appId}
     </select>
 
     <select id="lockMerchantIdentityProfile" resultType="java.util.LinkedHashMap">
@@ -38,7 +38,7 @@
     <select id="listMerchantMembers" resultType="java.util.LinkedHashMap">
         SELECT CAST(i.id AS CHAR) AS identityId,CAST(u.id AS CHAR) AS userNumber,u.display_name AS nickname
         FROM merchant_identity i LEFT JOIN user_profile u
-            ON i.app_id=#{appId} AND CAST(u.openid AS BINARY)=CAST(i.open_id AS BINARY)
+            ON BINARY i.app_id=BINARY u.app_id AND CAST(u.openid AS BINARY)=CAST(i.open_id AS BINARY)
         WHERE i.merchant_id=#{merchantId} ORDER BY i.id
     </select>
 

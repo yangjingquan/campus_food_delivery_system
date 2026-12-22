@@ -1,10 +1,19 @@
 const api = require('./utils/api');
 const roles = require('./utils/roles');
+const { apiEnvironment } = require('./utils/merchant/config');
 
 App({
   globalData: { config: null, user: null },
 
   onLaunch(options) {
+    // 在恢复上次工作台前隔离三端会话。旧版本没有记录 AppID，也需要重新登录。
+    const appId = wx.getAccountInfoSync?.()?.miniProgram?.appId;
+    if (appId && wx.getStorageSync('sessionAppId') !== appId) {
+      this.clearSession();
+      wx.removeStorageSync('merchant-session:' + apiEnvironment);
+      wx.removeStorageSync('campus-rider-token');
+      wx.setStorageSync('sessionAppId', appId);
+    }
     this.startRole = roles.rememberedRole(options);
     this.getConfig().catch(() => {});
   },

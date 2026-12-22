@@ -44,7 +44,7 @@ cd codes
 
 浏览器访问 http://localhost:5190。统一 API Gateway 本机端口为 8082，Nacos 控制台端口为 8088、服务地址端口为 8848；业务 API 只在容器网络内开放。MySQL 本机端口 3307，Redis 仅容器网络内访问。MySQL、Redis 和 Nacos 使用 Docker 卷；不要用 `docker compose down -v` 删除数据。首次运行 `scripts/start-local.sh` 时会为服务间认证生成随机密钥并保存在被 Git 忽略的 `.env` 中，不要删除或提交该文件。Nacos 为本地单机开发配置，当前未启用鉴权且只绑定本机回环地址，不能用于生产部署；生产环境启用鉴权时须配置独立的 `NACOS_AUTH_TOKEN`、节点身份值和客户端账号。空库首次启动时，服务会以 `ADMIN_USER`（默认 `admin`）和 `ADMIN_PASSWORD` 创建超级管理员。未提供密码时，本地启动脚本将随机密码写入 `.env`。登录校验读取 MySQL 中的 `admin_user.password_hash`（BCrypt）；修改环境变量不会重置已有账号。登录后可从右上角修改密码。
 
-统一微信原生小程序位于 `miniprograms/user`，沿用「寝食记」AppID `wxb2ef21a4d9800f4e`。用户端在主包，商户端和骑手端分别在 `merchant` 和 `rider` 分包。首次进入默认点餐，三个端的「我的」提供角色切换，普通冷启动恢复上次进入的工作台。用户 API 默认经 Gateway 的 `/api/user/v1` 路由访问；本地 Compose 使用隔离标注的登录和支付模拟能力，不会调用微信扣款。模拟付款会将订单支付状态标记为“本地模拟支付成功”，避免计入管理员端真实已支付金额。
+统一微信原生小程序位于 `miniprograms/user`。用户端在主包，商户端和骑手端分别在 `merchant` 和 `rider` 分包。首次进入默认点餐，三个端的「我的」提供角色切换，普通冷启动恢复上次进入的工作台。用户 API 默认经 Gateway 的 `/api/user/v1` 路由访问；本地 Compose 使用隔离标注的登录和支付模拟能力，不会调用微信扣款。模拟付款会将订单支付状态标记为“本地模拟支付成功”，避免计入管理员端真实已支付金额。
 
 ```bash
 cd codes
@@ -53,7 +53,7 @@ cd codes
 
 用微信开发者工具打开 `codes/miniprograms/user`。默认请求生产 HTTPS 网关；隔离联调时，在开发工具本地存储设置 `userApiBaseUrl` 为 `http://127.0.0.1:8082/api/user/v1` 后重新编译。真实登录与支付的配置方式见 [生产部署说明](deploy/production/README.md)。 商户和骑手的本地接口地址分别在 `utils/merchant/config.js`、`utils/rider/config.js` 设置，联调时三个角色应使用同一测试网关。
 
-管理员在「微信设置 → 小程序配置」保存一次共用 AppID 和 AppSecret；三个业务 API 使用 `WECHAT_USER_APP_ID`，与小程序工程 AppID 一致。使用隔离测试库重新提交店铺和学生骑手资料并审核，新版以重新入驻的数据为准。
+管理员在「微信设置 → 小程序配置」保存一次共用 AppID 和 AppSecret；三个业务 API 在登录时读取后台最新配置，后台 AppID 须与小程序工程一致。变更 AppID 后三端需重新微信登录，新旧身份不会自动合并。使用隔离测试库重新提交店铺和学生骑手资料并审核，新版以重新入驻的数据为准。
 
 本地检查：
 

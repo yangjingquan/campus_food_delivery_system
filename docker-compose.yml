@@ -51,7 +51,6 @@ services:
       context: .
       dockerfile: admin-api/Dockerfile
     environment:
-      WECHAT_USER_APP_ID: ${WECHAT_USER_APP_ID:-wxb2ef21a4d9800f4e}
       DB_URL: jdbc:mysql://mysql:3306/campus_admin?useUnicode=true&characterEncoding=utf8&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true
       DB_USER: campus
       DB_PASSWORD: ${DB_PASSWORD:-campus_local_only}
@@ -87,8 +86,6 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:-campus_local_only}
       NACOS_SERVER_ADDR: nacos:8848
       SPRING_PROFILES_ACTIVE: ${USER_SPRING_PROFILE:-local}
-      WECHAT_USER_APP_ID: ${WECHAT_USER_APP_ID:-wxb2ef21a4d9800f4e}
-      WECHAT_USER_APP_SECRET: ${WECHAT_USER_APP_SECRET:-}
       USER_PAYMENT_MODE: ${USER_PAYMENT_MODE:-mock}
       USER_API_INTERNAL_KEY: ${INTERNAL_API_KEY:-}
       USER_LOCATION_EXPIRY_SECONDS: ${USER_LOCATION_EXPIRY_SECONDS:-60}
@@ -124,7 +121,6 @@ services:
       NACOS_SERVER_ADDR: nacos:8848
       MERCHANT_USER_API_URL: http://user-api:8081
       MERCHANT_ADMIN_API_URL: http://admin-api:8080
-      WECHAT_USER_APP_ID: ${WECHAT_USER_APP_ID:-wxb2ef21a4d9800f4e}
       USER_API_INTERNAL_KEY: ${INTERNAL_API_KEY:-}
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:-}
       WECHAT_MASTER_KEY_FILE: /run/secrets/wechat-master.key
@@ -151,7 +147,6 @@ services:
       NACOS_SERVER_ADDR: nacos:8848
       RIDER_USER_API_URL: http://user-api:8081
       RIDER_ADMIN_API_URL: http://admin-api:8080
-      WECHAT_USER_APP_ID: ${WECHAT_USER_APP_ID:-wxb2ef21a4d9800f4e}
       USER_API_INTERNAL_KEY: ${INTERNAL_API_KEY:-}
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:-}
       RIDER_REMINDER_TEMPLATE_ID: ${RIDER_REMINDER_TEMPLATE_ID:-}

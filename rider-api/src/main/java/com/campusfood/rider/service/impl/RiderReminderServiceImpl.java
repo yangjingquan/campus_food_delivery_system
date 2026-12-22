@@ -78,7 +78,8 @@ public class RiderReminderServiceImpl implements IRiderReminderService {
         long overdue = ((Number) waiting.get("overdue")).longValue();
         Integer minutes = operationsConfigMapper.findLatestReminderInterval();
         long cutoff = now - minutes * 60000L;
-        var recipients = reminderMapper.listEligibleRecipients(wechat.appId(), template, cutoff);
+        String appId = wechat.appId();
+        var recipients = reminderMapper.listEligibleRecipients(appId, template, cutoff);
         String summary = "待领餐" + count + "单" + (overdue > 0 ? "，超时" + overdue + "单" : "");
         var fields = new LinkedHashMap<String, Object>();
         fields.put(timeField, Map.of("value", DATE.format(Instant.ofEpochMilli(now))));
@@ -91,7 +92,7 @@ public class RiderReminderServiceImpl implements IRiderReminderService {
             String rider = recipient.get("rider_id").toString();
             int claimed = subscriptionMapper.claim(rider, template, now, cutoff);
             if (claimed == 1) {
-                int result = wechat.sendReminder(recipient.get("openid").toString(), template, fields);
+                int result = wechat.sendReminder(appId, recipient.get("openid").toString(), template, fields);
                 subscriptionMapper.recordSendResult(
                         rider,
                         now,

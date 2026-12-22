@@ -15,5 +15,6 @@
         FROM merchant_session s JOIN merchant_identity i ON i.id=s.identity_id
         LEFT JOIN merchant m ON m.id=i.merchant_id AND m.deleted_at IS NULL
         WHERE s.token_hash=#{hash} AND s.expires_at&gt;#{now}
+          AND BINARY i.app_id=(SELECT BINARY TRIM(user_app_id) FROM wechat_config ORDER BY id DESC LIMIT 1)
     </select>
 </mapper>

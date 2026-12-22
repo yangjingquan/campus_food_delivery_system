@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campusfood.rider.mapper.RiderSessionMapper">
+    <select id="findActiveRiderId" resultType="java.lang.String">
+        SELECT s.rider_id FROM rider_session s
+        JOIN rider_identity i ON i.id=s.rider_id
+        WHERE s.token_hash=#{tokenHash} AND s.expires_at&gt;#{now}
+          AND BINARY i.app_id=(SELECT BINARY TRIM(user_app_id) FROM wechat_config ORDER BY id DESC LIMIT 1)
+    </select>
+</mapper>

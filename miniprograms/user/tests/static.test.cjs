@@ -7,7 +7,7 @@ const root = path.resolve(__dirname, '..');
 test('AppID and all declared native pages are present', () => {
   const app = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8'));
   const project = JSON.parse(fs.readFileSync(path.join(root, 'project.config.json'), 'utf8'));
-  assert.equal(project.appid, 'wxb2ef21a4d9800f4e');
+  assert.match(project.appid, /^wx[0-9a-fA-F]{16}$/);
   const pages = [...app.pages, ...app.subPackages.flatMap(pack => pack.pages.map(page => pack.root + '/' + page))];
   for (const page of pages) {
     for (const extension of ['js', 'json', 'wxml']) assert.ok(fs.existsSync(path.join(root, `${page}.${extension}`)), `${page}.${extension} is missing`);

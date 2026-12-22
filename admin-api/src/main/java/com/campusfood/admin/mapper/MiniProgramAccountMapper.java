@@ -18,13 +18,13 @@ public interface MiniProgramAccountMapper {
 
     String findLatestUserAppId();
 
-    String findUserOpenId(@Param("userId") long userId);
+    String findUserOpenId(@Param("userId") long userId, @Param("appId") String appId);
 
     List<Map<String, Object>> lockMerchantIdentityProfile(@Param("identityId") long identityId);
 
     List<Map<String, Object>> lockRiderIdentityProfile(@Param("identityId") String identityId);
 
-    List<Map<String, Object>> listMerchantMembers(@Param("appId") String appId, @Param("merchantId") String merchantId);
+    List<Map<String, Object>> listMerchantMembers(@Param("merchantId") String merchantId);
 
     int bindMerchantIdentity(@Param("merchantId") String merchantId, @Param("identityId") long identityId);
 

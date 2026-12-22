@@ -9,13 +9,6 @@ import org.apache.ibatis.annotations.Mapper;
 /** 用户资料单表数据访问接口。 */
 @Mapper
 public interface UserProfileMapper extends BaseMapper<UserProfile> {
-    default Long findIdByOpenid(String openid) {
-        List<Object> ids = selectObjs(Wrappers.<UserProfile>lambdaQuery()
-                .select(UserProfile::getId)
-                .eq(UserProfile::getOpenid, openid));
-        return ids.isEmpty() ? null : ((Number) ids.get(0)).longValue();
-    }
-
     default Long lockById(long userId) {
         List<Object> ids = selectObjs(Wrappers.<UserProfile>lambdaQuery()
                 .select(UserProfile::getId)
@@ -24,9 +17,10 @@ public interface UserProfileMapper extends BaseMapper<UserProfile> {
         return ids.isEmpty() ? null : ((Number) ids.get(0)).longValue();
     }
 
-    default String findOpenidById(long userId) {
+    default String findOpenidByAppId(long userId, String appId) {
         List<Object> openids = selectObjs(Wrappers.<UserProfile>lambdaQuery()
                 .select(UserProfile::getOpenid)
+                .eq(UserProfile::getAppId, appId)
                 .eq(UserProfile::getId, userId));
         return openids.isEmpty() ? null : (String) openids.get(0);
     }

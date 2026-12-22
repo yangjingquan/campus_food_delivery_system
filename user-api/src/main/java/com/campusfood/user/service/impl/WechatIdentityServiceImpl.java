@@ -1,5 +1,6 @@
 package com.campusfood.user.service.impl;
 
+import com.campusfood.domain.WechatIdentity;
 import com.campusfood.user.service.IWechatConfigurationService;
 import com.campusfood.user.service.IWechatIdentityService;
 import java.net.URI;
@@ -40,11 +41,14 @@ public class WechatIdentityServiceImpl implements IWechatIdentityService {
     }
 
     @Override
-    public String exchangeCode(String code) {
+    public WechatIdentity exchangeCode(String code) {
         if (code == null || code.isBlank() || code.length() > 512) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "微信登录凭证无效");
         }
-        if (mockLogin) return "local:" + sha256(configuration.currentAppId() + ":" + code);
+        if (mockLogin) {
+            String appId = configuration.currentAppId();
+            return new WechatIdentity(appId, "local:" + sha256(appId + ":" + code));
+        }
         var credentials = configuration.credentials();
         JsonNode response;
         try {
@@ -67,7 +71,7 @@ public class WechatIdentityServiceImpl implements IWechatIdentityService {
         }
         if (response != null) {
             JsonNode openId = response.path("openid");
-            if (openId.isTextual() && !openId.stringValue().isBlank()) return openId.stringValue();
+            if (openId.isTextual() && !openId.stringValue().isBlank()) return new WechatIdentity(credentials.appId(), openId.stringValue());
             JsonNode errorCode = response.path("errcode");
             if (errorCode.isIntegralNumber()) LOGGER.warn("微信拒绝登录凭证，错误码 {}", errorCode.intValue());
         }

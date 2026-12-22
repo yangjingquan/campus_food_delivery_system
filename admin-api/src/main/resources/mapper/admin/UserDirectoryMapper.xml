@@ -3,9 +3,8 @@
 <mapper namespace="com.campusfood.admin.mapper.UserDirectoryMapper">
     <sql id="accounts">
         WITH role_identities AS (
-            <!-- 用户表沿用现有用户小程序的 OpenID。商户和骑手身份保存各自的 AppID。 -->
-            SELECT CAST(COALESCE(NULLIF((SELECT TRIM(user_app_id) FROM wechat_config ORDER BY id DESC LIMIT 1), ''), #{appId})
-                   AS BINARY) AS app_id,
+            <!-- 按实际登录的 AppID 聚合历史身份，避免把旧 OpenID 归入新小程序。 -->
+            SELECT CAST(app_id AS BINARY) AS app_id,
                    CAST(openid AS BINARY) AS open_id, id AS user_id,
                    NULL AS merchant_identity_id, NULL AS rider_identity_id
             FROM user_profile

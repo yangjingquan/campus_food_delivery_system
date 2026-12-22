@@ -1,10 +1,22 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.campusfood.user.mapper.AuthMapper">
+    <!-- 只有成功换取微信身份后才能补记历史账号的 AppID。 -->
+    <insert id="registerIdentity">
+        INSERT INTO user_profile(app_id,openid) VALUES(#{appId},#{openid})
+        ON DUPLICATE KEY UPDATE app_id=IF(app_id IS NULL AND BINARY openid=BINARY #{openid},#{appId},app_id)
+    </insert>
+
+    <select id="findIdentity" resultType="java.lang.Long">
+        SELECT id FROM user_profile
+        WHERE openid=#{openid} AND BINARY openid=BINARY #{openid} AND app_id=#{appId}
+    </select>
+
     <select id="findActiveSession" resultType="java.util.LinkedHashMap">
         SELECT p.id,p.display_name
         FROM user_session s
         JOIN user_profile p ON p.id=s.user_id
         WHERE s.token_hash=#{tokenHash} AND s.revoked=FALSE AND s.expires_at>CURRENT_TIMESTAMP
+          AND BINARY p.app_id=(SELECT BINARY TRIM(user_app_id) FROM wechat_config ORDER BY id DESC LIMIT 1)
     </select>
 </mapper>

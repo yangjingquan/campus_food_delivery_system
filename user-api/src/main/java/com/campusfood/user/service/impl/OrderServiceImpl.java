@@ -367,9 +367,12 @@ public class OrderServiceImpl implements IOrderService {
         checkCanPrepare(row);
         Instant expiry = ((Timestamp) row.get("expires_at")).toInstant();
         var config = paymentConfig(row);
+        String openid = userProfileMapper.findOpenidByAppId(userId, config.appId());
+        if (openid == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "支付单所属小程序已变更，请核实订单状态");
+        }
         String prepayId = (String) row.get("prepay_id");
         if (prepayId == null) {
-            String openid = userProfileMapper.findOpenidById(userId);
             prepayId = wechatPayService.prepay(config, id, openid, ((Number) row.get("amount_cents")).longValue(), expiry);
             paymentOrderMapper.setPrepayId(id, prepayId);
         }

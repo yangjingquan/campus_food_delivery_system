@@ -6,7 +6,6 @@ import com.campusfood.admin.mapper.MiniProgramAccountMapper;
 import com.campusfood.admin.service.IMiniProgramAccountService;
 import java.util.List;
 import java.util.Map;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -18,39 +17,42 @@ public class MiniProgramAccountServiceImpl implements IMiniProgramAccountService
     private final MiniProgramAccountMapper accounts;
     private final BusinessMapper audit;
     private final FinanceAccountMapper financeAccounts;
-    private final String appId;
 
     public MiniProgramAccountServiceImpl(MiniProgramAccountMapper accounts, BusinessMapper audit,
-                                         FinanceAccountMapper financeAccounts,
-                                         @Value("${app.wechat-app-id}") String appId) {
+                                         FinanceAccountMapper financeAccounts) {
         this.accounts = accounts;
         this.audit = audit;
         this.financeAccounts = financeAccounts;
-        this.appId = appId;
     }
 
     @Override
     public long merchantIdentity(String userNumber) {
-        String openId = openId(userNumber);
+        String appId = currentAppId();
+        String openId = openId(userNumber, appId);
         accounts.upsertMerchantIdentity(appId, openId);
         return accounts.lockMerchantIdentityId(appId, openId);
     }
 
     @Override
     public String riderIdentity(String userNumber) {
-        String openId = openId(userNumber);
+        String appId = currentAppId();
+        String openId = openId(userNumber, appId);
         accounts.upsertRiderIdentity(IMiniProgramAccountService.newRiderIdentity(), appId, openId);
         return accounts.lockRiderIdentityId(appId, openId);
     }
 
-    private String openId(String userNumber) {
-        String configured = accounts.findLatestUserAppId();
-        if (configured != null && !configured.isBlank() && !appId.equals(configured)) {
-            throw IMiniProgramAccountService.conflict("小程序 AppID 配置不一致，请核对部署配置后重试");
+    private String currentAppId() {
+        String appId = accounts.findLatestUserAppId();
+        if (appId == null || appId.isBlank()) {
+            throw IMiniProgramAccountService.conflict("请先在微信设置中配置统一小程序 AppID");
         }
-        String openId = accounts.findUserOpenId(Long.parseLong(userNumber));
+        return appId;
+    }
+
+    private String openId(String userNumber, String appId) {
+        String openId = accounts.findUserOpenId(Long.parseLong(userNumber), appId);
         if (openId == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "小程序用户不存在，请让对方先登录用户端");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "当前小程序未找到该用户，请让对方先重新登录用户端");
         }
         return openId;
     }
@@ -71,7 +73,7 @@ public class MiniProgramAccountServiceImpl implements IMiniProgramAccountService
 
     @Override
     public List<Map<String, Object>> merchantMembers(String merchantId) {
-        return accounts.listMerchantMembers(appId, merchantId);
+        return accounts.listMerchantMembers(merchantId);
     }
 
     @Override

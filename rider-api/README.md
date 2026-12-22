@@ -1,6 +1,6 @@
 # 骑手端接入
 
-小程序工程位于 `miniprograms/user`，骑手端在 `rider` 分包，AppID 沿用「寝食记」的 `wxb2ef21a4d9800f4e`。服务名为 `rider-api`，端口 8084，网关入口为 `/api/rider/v1`。管理员端保存的统一小程序配置与 `WECHAT_USER_APP_ID` 一致时，服务使用共享主密钥文件解密 AppSecret。
+小程序工程位于 `miniprograms/user`，骑手端在 `rider` 分包。服务名为 `rider-api`，端口 8084，网关入口为 `/api/rider/v1`。登录时读取管理员端保存的最新统一小程序配置，使用共享主密钥文件解密 AppSecret。后台 AppID 须与小程序工程一致。
 
 ## 启动与联调
 

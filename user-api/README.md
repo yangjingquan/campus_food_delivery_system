@@ -4,7 +4,7 @@ Spring Boot service for the native WeChat user mini program. It shares the exist
 
 ## Run locally
 
-From `codes/`, run `./scripts/start-local.sh`. Compose registers `user-api` with Nacos and exposes its API through Gateway at `http://127.0.0.1:8082/api/user/v1`. The service uses the `local` profile, seeded sample merchants/products, stable mock login, and local-only simulated payments. Configure `WECHAT_USER_APP_SECRET` for WeChat `jscode2session`; a public AppID alone cannot authenticate real users.
+From `codes/`, run `./scripts/start-local.sh`. Compose registers `user-api` with Nacos and exposes its API through Gateway at `http://127.0.0.1:8082/api/user/v1`. The service uses the `local` profile, seeded sample merchants/products, stable mock login, and local-only simulated payments. For real login, save the project AppID and AppSecret in the admin console. All three roles read the current database configuration at login.
 
 The mini program API root is `/api/user/v1`. Authenticated calls send `Authorization: Bearer <token>`.
 

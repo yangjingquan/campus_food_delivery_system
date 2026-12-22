@@ -78,7 +78,7 @@ try:
     run(['docker', 'compose', 'run', '--build', '-d', '--no-deps', '--name', user_container, '-p', '127.0.0.1::8081',
          '-e', 'DB_URL=jdbc:mysql://mysql:3306/' + database + '?useUnicode=true&characterEncoding=utf8&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true',
          '-e', 'DB_USER=' + user, '-e', 'DB_PASSWORD=' + password, '-e', 'SPRING_PROFILES_ACTIVE=local',
-         '-e', 'WECHAT_USER_APP_ID=wxb2ef21a4d9800f4e', '-e', 'USER_PAYMENT_MODE=mock',
+         '-e', 'USER_PAYMENT_MODE=mock',
          '-e', 'USER_API_INTERNAL_KEY=' + internal_key, '-e', 'NACOS_SERVER_ADDR=nacos:8848',
          '-e', 'SPRING_CLOUD_NACOS_DISCOVERY_REGISTER_ENABLED=false', 'user-api'])
     created_user_api = True
@@ -101,7 +101,7 @@ try:
         time.sleep(1)
     else: raise RuntimeError('local demo catalogue was not seeded')
     assert config['additionalMerchantFeeCents'] == 100, config
-    assert config['appId'] == 'wxb2ef21a4d9800f4e' and config['paymentMode'] == 'mock'
+    assert config['appId'] == '' and config['paymentMode'] == 'mock'
     token = expect(200, call('POST', '/api/user/v1/auth/wechat', {'code': 'local-user-it-01'}), 'mock login')['token']
     avatar = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aE1sAAAAASUVORK5CYII=')
     profile_path = '/api/user/v1/me'
