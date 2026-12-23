@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-test('跳过未达起送价商户，首家按比例计费，后续商户按全局固定价计费', async () => {
+test('跳过未达起送价商户，首家按比例计费，后续商户按全局固定价计费', async t => {
   const merchants = [
     { id: 'A', open: true, minimumOrderCents: 1300, products: [{ id: 'pA', boxFeeCents: 350, priceCents: 1000, availableStock: 5 }] },
     { id: 'B', open: true, minimumOrderCents: 1800, deliveryFeeRule: { mode: 'PERCENTAGE', value: 1234 }, products: [{ id: 'pB', boxFeeCents: 100, priceCents: 1800, availableStock: 5 }] },
@@ -36,7 +36,10 @@ test('跳过未达起送价商户，首家按比例计费，后续商户按全�
     }
   };
   global.getApp = () => ({
-    getConfig: async () => ({ deliveryFeeCents: 400, additionalMerchantFeeCents: 100, paymentMode: 'mock' }),
+    getConfig: async () => ({
+      serviceStart: '10:30', serviceEnd: '20:30', clockOffsetMs: Date.parse('2026-12-23T12:00:00+08:00') - Date.now(),
+      deliveryFeeCents: 400, additionalMerchantFeeCents: 100, paymentMode: 'mock'
+    }),
     ensureLogin: async () => ({ id: 1 })
   });
   function loadPage(path) {
@@ -51,6 +54,7 @@ test('跳过未达起送价商户，首家按比例计费，后续商户按全�
   }
 
   const cart = loadPage('../pages/cart/index');
+  t.after(() => cart.onUnload());
   await cart.load();
   assert.equal(cart.data.groups[0].shortfallText, '¥3.00');
   assert.equal(cart.data.checkoutCount, 2);
@@ -66,6 +70,7 @@ test('跳过未达起送价商户，首家按比例计费，后续商户按全�
   const query = Object.fromEntries(new URLSearchParams(destinations[0].split('?')[1]));
   confirm.onLoad(query);
   await confirm.load();
+  t.after(() => confirm.onUnload());
   assert.deepEqual(confirm.data.groups.map(group => group.merchantId), ['B', 'C']);
   assert.deepEqual(confirm.data.groups.map(group => group.feeText), ['¥2.22', '¥1.00']);
   await confirm.submit();

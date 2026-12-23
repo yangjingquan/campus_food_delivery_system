@@ -26,9 +26,10 @@ class ProductOptionsCheckoutTest {
     private final UserOrderItemMapper lines = mock(UserOrderItemMapper.class);
     private final PaymentOrderMapper payments = mock(PaymentOrderMapper.class);
     private final IOrderPricingService pricing = mock(IOrderPricingService.class);
+    private final DeliveryHours deliveryHours = mock(DeliveryHours.class);
     private final OrderServiceImpl service = new OrderServiceImpl(mock(UserProfileMapper.class), payments,
             mock(BusinessOrderMapper.class), mock(UserOrderDetailMapper.class), lines, mock(RiderDeliveryProofMapper.class),
-            orders, pricing, addresses);
+            orders, pricing, addresses, deliveryHours);
     private List<ProductOptions.Group> groups;
 
     private Map<String, Object> option(String name, int extra, boolean preferred, boolean soldOut) {
@@ -37,6 +38,7 @@ class ProductOptionsCheckoutTest {
 
     @BeforeEach
     void setup() {
+        when(deliveryHours.isOpen()).thenReturn(true);
         ReflectionTestUtils.setField(service, "paymentMode", "mock");
         ReflectionTestUtils.setField(service, "unpaidTimeoutMinutes", 30);
         var rules = new PricingRules(PricingRules.fixed(400), PricingRules.percentage(BigDecimal.TEN), PricingRules.fixed(80));

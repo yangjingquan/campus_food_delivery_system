@@ -1,4 +1,5 @@
 const api = require('../../utils/api');
+const delivery = require('../../utils/delivery-hours');
 const cart = require('../../utils/cart');
 const display = require('../../utils/display');
 const { showDialog, dialogEvents } = require('../../utils/dialog');
@@ -8,12 +9,11 @@ Page({
   ...require('../../utils/option-sheet').actions,
   ...dialogEvents,
   data: {
+    deliveryClosed: false,
     groups: [], checkoutCount: 0, feeText: '¥0.00', foodText: '¥0.00', totalText: '¥0.00',
     cartCount: 0, loading: true, loadError: ''
   },
-  onShow() {
-    this.load();
-  },
+  ...delivery.lifecycle,
   async load() {
     this.setData({ loading: true, loadError: '' });
     try {
@@ -21,6 +21,7 @@ Page({
         const [config, { data }] = await Promise.all([
           getApp().getConfig(true), api.get('/catalog', { auth: false })
         ]);
+        delivery.watch(this, config);
         this.config = config;
         this.merchants = new Map(data.merchants.map(merchant => [merchant.id, merchant]));
       }
@@ -33,6 +34,7 @@ Page({
     const fee = merchantId => cart.feeRule(this.merchants?.get(merchantId), this.config);
     const groups = cart.groups(items).map(group => {
       const merchant = this.merchants.get(group.merchantId);
+      const canOrder = delivery.canOrder(this, merchant);
       const lines = cart.review(group.items, merchant?.products || []).map(item => ({
         ...item, picture: display.photo(item.photoPath, item.artwork), fallback: display.illustration(item.artwork)
       }));
@@ -40,7 +42,7 @@ Page({
       const shortfall = (merchant?.minimumOrderCents || 0) - foodCents;
       return {
         ...group, items: lines, needsReview: lines.some(item => item.issue),
-        eligible: !!merchant?.open && shortfall <= 0 && !lines.some(item => item.issue),
+        canOrder, eligible: canOrder && shortfall <= 0 && !lines.some(item => item.issue),
         shortfallText: shortfall > 0 ? display.money(shortfall) : '',
         boxText: boxFeeCents ? display.money(boxFeeCents) : ''
       };
@@ -72,7 +74,7 @@ Page({
     });
   },
   checkout() {
-    if (this.data.loading || this.data.loadError || !this.data.checkoutCount) return;
+    if (this.data.loading || this.data.loadError || !this.data.checkoutCount || delivery.closed(this)) return;
     const merchantIds = this.data.groups.filter(group => group.eligible).map(group => group.merchantId);
     if (cart.read(merchantIds).length > 50) return wx.showToast({ title: '单次最多结算 50 行餐品', icon: 'none' });
     return openCheckout(merchantIds);

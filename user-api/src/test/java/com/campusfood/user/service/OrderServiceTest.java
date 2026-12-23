@@ -56,6 +56,7 @@ class OrderServiceTest {
     private final OrderPricingMapper prices = mock(OrderPricingMapper.class);
     private final OrderPricingRuleMapper snapshots = mock(OrderPricingRuleMapper.class);
     private IAddressService addresses;
+    private final DeliveryHours deliveryHours = mock(DeliveryHours.class);
     private final Map<String, Long> minimums = new HashMap<>();
 
     private Map<String, Object> price(String id, String mode, int value, int additionalFee) {
@@ -79,6 +80,7 @@ class OrderServiceTest {
         orderDao = mock(OrderMapper.class);
         orderPricing = new OrderPricingServiceImpl(prices, snapshots);
         addresses = mock(IAddressService.class);
+        when(deliveryHours.isOpen()).thenReturn(true);
         when(addresses.require(8L, "ADDR-1")).thenReturn(Map.of(
             "name", "林同学", "phone", "13800000000", "building", "5号宿舍楼", "room", "302寝室", "latitude", new BigDecimal("41.8"), "longitude", new BigDecimal("123.4")));
         when(paymentOrderMapper.lockByUserAndRequestKey(anyLong(), anyString())).thenReturn(List.of());
@@ -103,6 +105,17 @@ class OrderServiceTest {
             row.put("address", "商户取餐地点");
             return List.of(row);
         });
+    }
+
+    @Test
+    void closedDeliveryRejectsNewOrdersBeforeStockOrPayment() {
+        when(deliveryHours.isOpen()).thenReturn(false);
+        var error = assertThrows(ResponseStatusException.class, () -> checkout(
+                List.of(Map.of("productId", "P1", "quantity", 1)), "closed_key_001"));
+        assertEquals(409, error.getStatusCode().value());
+        assertTrue(error.getReason().contains("已休息"));
+        verify(paymentOrderMapper, never()).insert(any(PaymentOrder.class));
+        verify(orderDao, never()).reserveProductStock(anyString(), anyInt());
     }
 
     @Test
@@ -218,6 +231,7 @@ class OrderServiceTest {
 
     @Test
     void pickupSkipsAddressFeeAndDeliveryMinimumButSnapshotsMerchantCommission() {
+        when(deliveryHours.isOpen()).thenReturn(false);
         minimums.put("P1", 3000L);
         var response = service().checkout(8L, Map.of("fulfillmentType", "pickup", "requestKey", "pickup_key_001",
                 "items", List.of(Map.of("productId", "P1", "quantity", 1))));
@@ -265,7 +279,7 @@ class OrderServiceTest {
 
     private IOrderService service() {
         OrderServiceImpl service = new OrderServiceImpl(userProfileMapper, paymentOrderMapper, businessOrderMapper,
-                orderDetailMapper, orderItemMapper, deliveryProofMapper, orderDao, orderPricing, addresses);
+                orderDetailMapper, orderItemMapper, deliveryProofMapper, orderDao, orderPricing, addresses, deliveryHours);
         ReflectionTestUtils.setField(service, "paymentMode", "mock");
         ReflectionTestUtils.setField(service, "unpaidTimeoutMinutes", 30);
         return service;

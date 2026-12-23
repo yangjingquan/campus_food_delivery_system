@@ -1,5 +1,6 @@
 const { openCart, openCheckout } = require('../../utils/navigation');
 const api = require('../../utils/api');
+const delivery = require('../../utils/delivery-hours');
 const cart = require('../../utils/cart');
 const display = require('../../utils/display');
 
@@ -7,6 +8,7 @@ const options = require('../../utils/options');
 Page({
   ...require('../../utils/option-sheet').actions,
   data: {
+    deliveryClosed: false,
     merchant: null, products: [], visibleProducts: [], categories: [], activeCategory: '全部',
     selectedItems: [], selectedCount: 0, otherModeCount: 0, selectedFoodText: '¥0.00',
     cartDrawerOpen: false,
@@ -19,15 +21,19 @@ Page({
     this.merchantId = query.id || (/^[A-Za-z0-9_-]{1,32}$/.test(scene) ? scene : '');
     if (scene && this.merchantId) this.setData({ fulfillmentType: 'pickup' });
   },
-  onShow() { this.load(); },
+  ...delivery.lifecycle,
 
   async load() {
     this.setData({ loading: true, loadError: '' });
     try {
       if (!this.merchantId) throw new Error('该店铺暂不可用');
-      const { data } = await api.get('/catalog?merchantId=' + encodeURIComponent(this.merchantId), { auth: false });
+      const [{ data }, config] = await Promise.all([
+        api.get('/catalog?merchantId=' + encodeURIComponent(this.merchantId), { auth: false }),
+        getApp().getConfig(true)
+      ]);
       const merchant = data.merchants.find(item => item.id === this.merchantId);
       if (!merchant) throw new Error('该店铺暂不可用');
+      delivery.watch(this, config);
       const artwork = merchant.products[0]?.artwork;
       this.setData({
         merchant: {
@@ -67,6 +73,7 @@ Page({
     const selectedItems = pricedItems;
     const selectedCount = selected.reduce((n, item) => n + item.quantity, 0);
     this.setData({
+      canOrder: delivery.canOrder(this, merchant),
       products, visibleProducts, categories, activeCategory: currentCategory,
       selectedItems, selectedCount, otherModeCount,
       cartDrawerOpen: selectedCount ? this.data.cartDrawerOpen : false,
@@ -87,7 +94,7 @@ Page({
 
   syncFromOtherMode() {
     const { merchant, fulfillmentType } = this.data;
-    if (!merchant) return;
+    if (!delivery.canOrder(this, merchant)) return;
     const otherMode = fulfillmentType === 'pickup' ? 'delivery' : 'pickup';
     const otherItems = cart.read(merchant.id, otherMode);
     if (!otherItems.length) return;
@@ -123,7 +130,7 @@ Page({
     const { id, delta } = event.currentTarget.dataset;
     const { merchant, fulfillmentType } = this.data;
     const product = merchant.products.find(item => item.id === id);
-    if (!product || (Number(delta) > 0 && (!merchant.open || !product.availableStock))) return;
+    if (!product || (Number(delta) > 0 && (!delivery.canOrder(this, merchant) || !product.availableStock))) return;
     if (this.data.products.find(item => item.id === id)?.needsReview) {
       this.setData({ cartDrawerOpen: true });
       return;
@@ -135,14 +142,14 @@ Page({
   chooseFulfillment(event) {
     const mode = event.currentTarget.dataset.mode;
     if (mode === this.data.fulfillmentType) return;
-    this.setData({ fulfillmentType: mode });
+    this.setData({ fulfillmentType: mode, optionSheet: null, cartDrawerOpen: false });
     this.refreshCart();
   },
 
   viewCart() { return openCart(); },
   checkout() {
     const { merchant, loading, selectedCount, belowMinimum, fulfillmentType } = this.data;
-    if (!merchant || loading || !selectedCount || belowMinimum) return;
+    if (!delivery.canOrder(this, merchant) || loading || !selectedCount || belowMinimum) return;
     if (this.data.selectedItems.some(item => item.issue) || this.data.selectedItems.length > 50) {
       this.setData({ cartDrawerOpen: true });
       return wx.showToast({ title: this.data.selectedItems.length > 50 ? '单次限 50 行' : '请调整失效餐品', icon: 'none' });

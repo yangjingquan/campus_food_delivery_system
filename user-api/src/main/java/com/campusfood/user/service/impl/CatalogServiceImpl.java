@@ -62,6 +62,7 @@ public class CatalogServiceImpl implements ICatalogService {
         result.put("mockLogin", mockLogin);
         result.put("appId", wechatConfigurationService.currentAppId());
         result.put("schoolName", "示例大学");
+        result.put("serverTimeMillis", System.currentTimeMillis());
         return result;
     }
 

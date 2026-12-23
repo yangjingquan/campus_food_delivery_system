@@ -20,6 +20,7 @@ import com.campusfood.user.mapper.RiderDeliveryProofMapper;
 import com.campusfood.user.mapper.UserOrderDetailMapper;
 import com.campusfood.user.mapper.UserOrderItemMapper;
 import com.campusfood.user.mapper.UserProfileMapper;
+import com.campusfood.user.service.DeliveryHours;
 import com.campusfood.user.service.IAddressService;
 import com.campusfood.user.service.IOrderPricingService;
 import com.campusfood.user.service.IOrderService;
@@ -83,6 +84,7 @@ public class OrderServiceImpl implements IOrderService {
     private final OrderMapper orderMapper;
     private final IOrderPricingService orderPricingService;
     private final IAddressService addressService;
+    private final DeliveryHours deliveryHours;
     @Autowired private IWechatConfigurationService wechatConfigurationService;
     @Autowired private IWechatPayService wechatPayService;
     @Autowired private PlatformTransactionManager transactionManager;
@@ -92,7 +94,8 @@ public class OrderServiceImpl implements IOrderService {
     public OrderServiceImpl(UserProfileMapper userProfileMapper, PaymentOrderMapper paymentOrderMapper,
             BusinessOrderMapper businessOrderMapper, UserOrderDetailMapper orderDetailMapper,
             UserOrderItemMapper orderItemMapper, RiderDeliveryProofMapper deliveryProofMapper,
-            OrderMapper orderMapper, IOrderPricingService orderPricingService, IAddressService addressService) {
+            OrderMapper orderMapper, IOrderPricingService orderPricingService, IAddressService addressService,
+            DeliveryHours deliveryHours) {
         this.userProfileMapper = userProfileMapper;
         this.paymentOrderMapper = paymentOrderMapper;
         this.businessOrderMapper = businessOrderMapper;
@@ -102,6 +105,7 @@ public class OrderServiceImpl implements IOrderService {
         this.orderMapper = orderMapper;
         this.orderPricingService = orderPricingService;
         this.addressService = addressService;
+        this.deliveryHours = deliveryHours;
     }
 
     @Override
@@ -146,6 +150,10 @@ public class OrderServiceImpl implements IOrderService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "该下单请求标识已用于其他购物车，请刷新后重试");
             }
             return checkoutResponse(previous.get(0).get("id").toString());
+        }
+        // 已有支付单的重试仍返回原单，仅限制新建外卖订单。
+        if (!pickup && !deliveryHours.isOpen()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "外卖已休息，请在配送时段内下单或选择到店自取");
         }
         var coordinates = pickup ? null : AddressCoordinates.require(address);
         List<OrderLine> lines = lockAndValidate(requested);

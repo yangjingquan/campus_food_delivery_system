@@ -1,4 +1,5 @@
 const api = require('./api');
+const delivery = require('./delivery-hours');
 const cart = require('./cart');
 const options = require('./options');
 const { money, photo } = require('./display');
@@ -33,7 +34,7 @@ const picker = {
     if (!this.data.checkingOptions) this.setData({ optionSheet: null });
   },
   selectOption(event) {
-    if (this.data.checkingOptions) return;
+    if (this.data.checkingOptions || !this.data.optionSheet) return;
     const current = this.data.optionSheet;
     const selected = options.toggle(current.groups, current.selected, event.currentTarget.dataset.id);
     this.setData({ optionSheet: sheet(current.product, selected, this.editingLine, current.preview) });
@@ -48,7 +49,7 @@ const actions = {
     if (data.edit && !row) return;
     const merchant = store(this, row);
     const product = merchant?.products.find(p => p.id === data.id);
-    if (!product || !merchant.open) return wx.showToast({ title: '门店暂停接单或餐品已下架', icon: 'none' });
+    if (!product || !delivery.canOrder(this, merchant)) return wx.showToast({ title: '门店暂停接单或餐品已下架', icon: 'none' });
     this.editingLine = row;
     this.optionMerchant = merchant.id;
     const selected = row ? availableSelections(product, row.choices) : options.defaults(product);
@@ -60,13 +61,14 @@ const actions = {
   },
   async saveOptions() {
     const { optionSheet: current, fulfillmentType: mode, checkingOptions } = this.data;
-    if (!current || checkingOptions || current.issue) return;
+    if (!current || checkingOptions || current.issue || (mode !== 'pickup' && delivery.closed(this))) return;
     this.setData({ checkingOptions: true });
     try {
       const { data } = await api.get('/catalog?merchantId=' + encodeURIComponent(this.optionMerchant), { auth: false });
+      if (this.data.optionSheet !== current) return;
       const merchant = data.merchants.find(m => m.id === this.optionMerchant);
       const product = merchant?.products.find(p => p.id === current.product.id);
-      if (!merchant?.open || !product) throw new Error('门店暂停接单或餐品已下架');
+      if (!delivery.canOrder(this, merchant) || !product) throw new Error('门店暂停接单或餐品已下架');
       const items = cart.read(null, mode);
       const row = this.editingLine && findRow(items, { key: this.editingLine.lineKey, id: product.id });
       if (this.editingLine && (!row || row.quantity !== current.quantity)) throw new Error('购物车已变化，请重新打开');
@@ -86,7 +88,7 @@ const actions = {
       else this.merchants.set(merchant.id, merchant);
       this.refreshCart();
     } catch (error) {
-      this.setData({ 'optionSheet.warning': error.message });
+      if (this.data.optionSheet) this.setData({ 'optionSheet.warning': error.message });
     } finally {
       this.setData({ checkingOptions: false });
     }
@@ -100,7 +102,7 @@ const actions = {
     const merchant = store(this, row);
     const product = merchant?.products.find(item => item.id === row.productId);
     const delta = data.remove ? -row.quantity : Number(data.delta);
-    if (delta > 0 && (!merchant?.open || !product)) return;
+    if (delta > 0 && (!delivery.canOrder(this, merchant) || !product)) return;
     cart.change(items, row, delta, product, mode);
     this.refreshCart();
     this.getTabBar?.()?.refresh?.();

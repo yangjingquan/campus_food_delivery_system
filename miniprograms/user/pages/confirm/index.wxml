@@ -16,7 +16,7 @@
       <view class="small">{{pickupAddress}}</view>
     </view>
     <view class="hint orange" wx:if="{{!pickup && config.serviceStart}}">
-      配送时段 {{config.serviceStart}}–{{config.serviceEnd}} · 分批配送
+      配送时段 {{config.serviceStart}}–{{config.serviceEnd}} · {{deliveryClosed ? '外卖已休息' : '分批配送'}}
     </view>
     <view wx:for="{{groups}}" wx:for-index="groupIndex" wx:key="merchantId" class="card">
       <view class="h3 group-title">{{item.merchantName}}</view>
@@ -60,7 +60,7 @@
       </view>
     </view>
     <view wx:if="{{addressNeedsLocation}}" class="hint orange">该地址尚未设置地图位置，请补充后下单。</view>
-    <view class="muted confirm-note">提交后暂占库存，请在 {{config.unpaidTimeoutMinutes}} 分钟内完成付款。</view>
+    <view wx:if="{{!deliveryClosed}}" class="muted confirm-note">提交后暂占库存，请在 {{config.unpaidTimeoutMinutes}} 分钟内完成付款。</view>
     <view wx:if="{{submitError}}" class="hint orange">
       <view>{{submitError}}</view>
       <button class="link" bindtap="load">更新餐品与金额 ›</button>
@@ -72,7 +72,8 @@
           <view class="price">{{totalText}}</view>
           <view class="small">共 {{groups.length}} 家商户{{pickup ? ' · 到店自取' : boxText ? ' · 含餐盒费和配送费' : ' · 含配送费'}}</view>
         </view>
-        <button wx:if="{{unavailable || belowMinimum}}" class="btn outline totalbar-cta" bindtap="openCart">{{pickup ? '返回店铺调整' : '调整购物车'}}</button>
+        <button wx:if="{{!pickup && deliveryClosed}}" class="btn totalbar-cta" disabled>已休息</button>
+        <button wx:elif="{{unavailable || belowMinimum}}" class="btn outline totalbar-cta" bindtap="openCart">{{pickup ? '返回店铺调整' : '调整购物车'}}</button>
         <button wx:else class="btn totalbar-cta" loading="{{submitting}}" disabled="{{submitting || !paymentEnabled}}" bindtap="submit">
           {{pickup ? '提交并支付' : address ? (addressNeedsLocation ? '补充收餐位置' : '提交订单') : '添加地址'}}
         </button>

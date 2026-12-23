@@ -27,7 +27,7 @@ function loadUserPage(relPath) {
   };
 }
 
-test('确认订单页支持快捷备注去重、餐具底部面板选择，并将字段与幂等指纹提交到 /checkout', async () => {
+test('确认订单页支持快捷备注去重、餐具底部面板选择，并将字段与幂等指纹提交到 /checkout', async t => {
   const storage = {
     shoppingCart: [
       { merchantId: 'M1', productId: 'P1', quantity: 2, availableStock: 10, priceCents: 1200, lineKey: 'P1' }
@@ -51,13 +51,17 @@ test('确认订单页支持快捷备注去重、餐具底部面板选择，并�
     }
   };
   global.getApp = () => ({
-    getConfig: async () => ({ deliveryFeeCents: 300, paymentMode: 'mock' }),
+    getConfig: async () => ({
+      serviceStart: '10:30', serviceEnd: '20:30', clockOffsetMs: Date.parse('2026-12-23T12:00:00+08:00') - Date.now(),
+      deliveryFeeCents: 300, paymentMode: 'mock'
+    }),
     ensureLogin: async () => ({ id: 9 })
   });
 
   const confirm = loadUserPage('../pages/confirm/index');
   confirm.onLoad({ merchantIds: 'M1' });
   await confirm.load();
+  t.after(() => confirm.onUnload());
 
   confirm.appendQuickRemark({ currentTarget: { dataset: { tag: '不要香菜' } } });
   confirm.appendQuickRemark({ currentTarget: { dataset: { tag: '不要香菜' } } });

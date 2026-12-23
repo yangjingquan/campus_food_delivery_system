@@ -1,4 +1,5 @@
 const api = require('../../utils/api');
+const delivery = require('../../utils/delivery-hours');
 const display = require('../../utils/display');
 const { openBannerLink } = require('../../utils/banner-link');
 const roles = require('../../utils/roles');
@@ -8,14 +9,15 @@ const { showDialog, dialogEvents } = require('../../utils/dialog');
 Page({
   ...dialogEvents,
   data: {
+    deliveryClosed: false,
     merchants: [], config: {}, keyword: '', category: '全部',
     categories: ['全部'], loading: true, loadError: '',
     addressLabel: '添加收餐地址', banners: [], currentBanner: 0
   },
 
   async onShow() {
-    this.homeVisible = true;
-    if (await getApp().restoreWorkspace(() => this.homeVisible) || !this.homeVisible) return;
+    this.visible = true;
+    if (await getApp().restoreWorkspace(() => this.visible) || !this.visible) return;
     if (roles.activeRole() !== 'user') roles.activate('user');
     this.getTabBar?.()?.refresh('pages/home/index');
     const address = wx.getStorageSync('selectedAddress');
@@ -24,8 +26,8 @@ Page({
     this.load();
   },
 
-  onHide() { this.homeVisible = false; },
-  onUnload() { this.homeVisible = false; },
+  onHide() { delivery.stop(this); },
+  onUnload() { delivery.stop(this); },
 
   async loadBanners() {
     const version = this.bannerRequest = (this.bannerRequest || 0) + 1;
@@ -67,7 +69,7 @@ Page({
       const query = `keyword=${encodeURIComponent(keyword.trim())}&category=${encodeURIComponent(category)}`;
       const [{ data }, config] = await Promise.all([
         api.get('/catalog?' + query, { auth: false }),
-        getApp().getConfig()
+        getApp().getConfig(true)
       ]);
       // 搜索和筛选可能同时发起，旧响应不能覆盖最新结果。
       if (request !== this.request) return;
@@ -83,6 +85,7 @@ Page({
           fallback: display.illustration(artwork), deliveryFeeText: display.deliveryFee(item.deliveryFeeRule, item.deliveryFeeCents)
         };
       });
+      delivery.watch(this, config);
       this.setData({ merchants, config, categories, loading: false });
     } catch (error) {
       if (request === this.request) this.setData({ loading: false, loadError: error.message });

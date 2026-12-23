@@ -22,7 +22,10 @@ import static org.mockito.Mockito.when;
 import com.campusfood.domain.PricingRules.Rule;
 import com.campusfood.domain.WechatIdentity;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -113,6 +116,22 @@ class PricingSettlementMysqlTest {
             long current = auth.principal((String) auth.login("two").get("token")).userId();
             assertTrue(current != original);
             assertEquals("new-openid", profiles.findOpenidByAppId(current, second));
+        });
+    }
+
+    @Test
+    void closingDeliveryKeepsExistingCheckoutAndAllowsPickupOnly() {
+        scenario(f -> {
+            var original = f.single(false, 2400);
+            // 测试时钟固定在北京时间 12:00，运营将截止时间调至当前时刻。
+            db.update("UPDATE operations_config SET service_end='12:00' ORDER BY id DESC LIMIT 1");
+            assertEquals(paymentId(original), paymentId(f.single(false, 2400)));
+            var items = List.of(line("P-M03-001"));
+            var error = assertThrows(ResponseStatusException.class,
+                () -> f.checkout("after_hours", items, false, 2400));
+            assertEquals(409, error.getStatusCode().value());
+            assertTrue(error.getReason().contains("已休息"));
+            assertEquals(2000L, f.checkout("after_hours_pickup", items, true, 2000).get("totalCents"));
         });
     }
 
@@ -515,7 +534,8 @@ class PricingSettlementMysqlTest {
         final IAddressService addressService = new AddressServiceImpl(mapper(UserAddressMapper.class), mapper(AddressMapper.class));
         final IOrderService orders = new OrderServiceImpl(mapper(UserProfileMapper.class), mapper(PaymentOrderMapper.class),
             mapper(BusinessOrderMapper.class), mapper(UserOrderDetailMapper.class), mapper(UserOrderItemMapper.class),
-            mapper(RiderDeliveryProofMapper.class), mapper(OrderMapper.class), orderPricing, addressService);
+            mapper(RiderDeliveryProofMapper.class), mapper(OrderMapper.class), orderPricing, addressService,
+            new DeliveryHours(mapper(OperationsConfigMapper.class), Clock.fixed(Instant.parse("2026-01-01T04:00:00Z"), ZoneOffset.UTC)));
         final IRefundService refunds = new RefundServiceImpl(mapper(RefundMapper.class), mapper(RefundRecordMapper.class),
             mapper(UserRefundDetailMapper.class), mapper(UserRefundPhotoMapper.class),
             mapper(UserAfterSaleEventMapper.class), mapper(BusinessOrderMapper.class),

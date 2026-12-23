@@ -37,6 +37,7 @@ App({
     if (this.globalData.config && !refresh) return this.globalData.config;
     if (!this.configRequest) {
       this.configRequest = api.get('/config', { auth: false }).then(({ data }) => {
+        if (Number.isFinite(data.serverTimeMillis)) data.clockOffsetMs = data.serverTimeMillis - Date.now();
         this.globalData.config = data;
         return data;
       }).finally(() => { this.configRequest = null; });

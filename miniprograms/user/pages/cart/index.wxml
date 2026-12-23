@@ -18,7 +18,7 @@
             <view wx:if="{{food.boxFeeText}}" class="os-details">餐盒费 {{food.boxFeeText}}/份</view>
             <view wx:if="{{food.optionText}}" class="os-details">{{food.optionText}}</view>
             <view wx:if="{{food.issue || food.priceChange}}" class="os-details os-warning">{{food.issue || food.priceChange}}</view>
-            <button wx:if="{{food.configurable}}" class="os-edit" data-id="{{food.productId}}" data-key="{{food.lineKey}}" data-edit="1" bindtap="chooseOptions">重选</button>
+            <button wx:if="{{item.canOrder && food.configurable}}" class="os-edit" data-id="{{food.productId}}" data-key="{{food.lineKey}}" data-edit="1" bindtap="chooseOptions">重选</button>
             <button class="os-edit" data-key="{{food.lineKey}}" data-id="{{food.productId}}" data-remove="1" bindtap="changeLine">移除</button>
             <view class="row food-price-row">
               <view class="price">{{food.priceText}}<view class="small" wx:if="{{food.quantity > 1}}">小计 {{food.amountText}}</view></view>
@@ -26,7 +26,7 @@
                 <button data-key="{{food.lineKey}}" data-id="{{food.productId}}" data-delta="-1" aria-label="减少一份" bindtap="change">−</button>
                 <text class="cart-quantity">{{food.quantity}}</text>
                 <button data-key="{{food.lineKey}}" data-id="{{food.productId}}" data-delta="1" aria-label="增加一份"
-                  disabled="{{!food.canAdd}}" bindtap="change">＋</button>
+                  disabled="{{!item.canOrder || !food.canAdd}}" bindtap="change">＋</button>
               </view>
             </view>
           </view>
@@ -34,11 +34,12 @@
         <view wx:if="{{item.eligible && item.boxText}}" class="row split"><text class="small">本商户餐盒费</text><text>{{item.boxText}}</text></view>
         <view wx:if="{{item.eligible}}" class="row split"><text class="small">{{item.additional ? '跨商家配送加收费' : '本商户配送费'}}</text><text>{{item.feeText}}</text></view>
         <view wx:else class="split small cart-excluded">
-          {{item.needsReview ? '请先调整本店失效餐品，暂不参与结算' : item.shortfallText ? '还差 ' + item.shortfallText + ' 起送，暂不参与结算' : '店铺暂不可用，暂不参与结算'}}
+          {{deliveryClosed ? '外卖已休息，暂不参与结算' : item.needsReview ? '请先调整本店失效餐品，暂不参与结算' : item.shortfallText ? '还差 ' + item.shortfallText + ' 起送，暂不参与结算' : '店铺暂不可用，暂不参与结算'}}
         </view>
       </view>
     </view>
     <view wx:if="{{checkoutCount}}" class="hint">{{checkoutCount > 1 ? '合并付款后按商户拆单，各店独立出餐、配送与售后。' : '本店独立出餐、配送与售后。'}}</view>
+    <view wx:elif="{{deliveryClosed}}" class="hint orange">外卖已休息，购物车已保留。可进入营业中的店铺选择到店自取。</view>
     <view wx:else class="hint orange">当前暂无满足起送或营业条件的商户，请凑单后再结算。</view>
     <view wx:if="{{checkoutCount}}" class="card bill">
       <view class="row"><text>可结算餐品金额</text><text>{{foodText}}</text></view>
@@ -51,7 +52,7 @@
           <view class="price">{{totalText}}</view>
           <view class="small">{{checkoutCount ? '已含 ' + checkoutCount + (boxText ? ' 家餐盒费和配送费' : ' 家配送费') : '暂无可结算餐品'}}</view>
         </view>
-        <button class="btn totalbar-cta" disabled="{{!checkoutCount}}" bindtap="checkout">去结算{{checkoutCount ? ' (' + checkoutCount + '店)' : ''}}</button>
+        <button class="btn totalbar-cta" disabled="{{!checkoutCount}}" bindtap="checkout">{{deliveryClosed ? '已休息' : '去结算'}}{{checkoutCount ? ' (' + checkoutCount + '店)' : ''}}</button>
       </view>
     </view>
   </block>

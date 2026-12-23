@@ -118,6 +118,8 @@ try:
     assert relogin['displayName'] == '新昵称' and relogin['hasAvatar']
     address = expect(200, call('POST', '/api/user/v1/addresses', {'name': '测试同学', 'phone': '13800000000', 'building': '5号宿舍楼', 'room': '302寝室', 'latitude': 31.2301, 'longitude': 121.4738}, token), 'create address')
 
+    # Keep the isolated checkout fixture open when this script runs after campus hours.
+    root_sql(f"UPDATE `{database}`.operations_config SET service_start='00:00', service_end='23:59' ORDER BY id DESC LIMIT 1")
     one = expect(200, call('POST', '/api/user/v1/checkout', {'addressId': address['id'], 'requestKey': 'single_test_001', 'items': [{'productId': 'P-M03-001', 'quantity': 1}]}, token), 'single-store checkout')
     assert (one['foodCents'], one['deliveryFeeCents'], one['totalCents'], one['merchantCount']) == (2000, 400, 2400, 1), one
     expect(200, call('POST', '/api/user/v1/payments/' + one['payment']['id'] + '/mock-success', {}, token), 'single-store mock payment')

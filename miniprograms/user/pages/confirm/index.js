@@ -1,5 +1,6 @@
 const { openCart } = require('../../utils/navigation');
 const api = require('../../utils/api');
+const delivery = require('../../utils/delivery-hours');
 const { hasCoordinates } = require('../../utils/coordinates');
 const cart = require('../../utils/cart');
 const { money, photo, illustration } = require('../../utils/display');
@@ -11,6 +12,7 @@ const QUICK_REMARKS = ['不要香菜', '不要葱蒜', '微辣', '放门口架�
 Page({
   ...dialogEvents,
   data: {
+    deliveryClosed: false,
     groups: [], totals: {}, address: null, foodText: '¥0.00', feeText: '¥0.00', totalText: '¥0.00',
     remark: '', tablewareIndex: 0, tablewareOptions: TABLEWARE_OPTIONS, quickRemarks: QUICK_REMARKS,
     config: {}, loading: true, loadError: '', submitting: false, unavailable: false, belowMinimum: false
@@ -23,7 +25,7 @@ Page({
       ? query.merchantId
       : query.merchantIds.split(',').filter(Boolean).map(id => decodeURIComponent(id));
   },
-  onShow() { this.load(); },
+  ...delivery.lifecycle,
 
   async load() {
     if (this.data.submitting) return;
@@ -34,6 +36,7 @@ Page({
         this.data.pickup ? { data: {} } : api.get('/addresses'),
         api.get('/catalog', { auth: false }), getApp().getConfig(true)
       ]);
+      if (!this.data.pickup) delivery.watch(this, config);
       const stored = wx.getStorageSync('selectedAddress');
       const rows = addresses.rows || [];
       const address = rows.find(item => item.id === stored?.id) || rows.find(item => item.isDefault) || rows[0] || null;
@@ -126,6 +129,7 @@ Page({
     const { pickup, address } = this.data;
     if (!pickup && !address) return this.chooseAddress();
     if (!pickup && !hasCoordinates(address)) return this.completeAddress();
+    if (!pickup && delivery.closed(this)) return;
     const items = (this.items || []).map(({ productId, quantity, choices, priceCents, hasQuote }) => ({
       productId, quantity, ...(hasQuote ? { choices, expectedUnitCents: priceCents } : {})
     }));
