@@ -262,7 +262,7 @@ Page({
     }
     if (action === 'about') {
       const uidNote = this.data.user?.id != null ? `\n当前用户编号：${this.data.user.id}` : '';
-      showDialog(this, { title: '关于寝食记', content: `寝食记为同学提供校园餐品与寝室配送服务。${uidNote}` });
+      showDialog(this, { title: '关于寝食生活', content: `寝食生活为同学提供校园餐品与寝室配送服务。${uidNote}` });
     }
   }
 });

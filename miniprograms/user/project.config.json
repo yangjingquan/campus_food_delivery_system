@@ -1,8 +1,8 @@
 {
-  "appid": "wxb2ef21a4d9800f4e",
+  "appid": "wx7b1f9bfd372cbdfa",
   "compileType": "miniprogram",
   "libVersion": "3.10.0",
-  "projectname": "寝食记-校园外卖",
+  "projectname": "寝食生活",
   "miniprogramRoot": "./",
   "setting": {
     "urlCheck": true,
@@ -35,20 +35,20 @@
   "packOptions": {
     "ignore": [
       {
-        "type": "folder",
-        "value": "tests"
+        "value": "tests",
+        "type": "folder"
       },
       {
-        "type": "folder",
-        "value": "merchant/tests"
+        "value": "merchant/tests",
+        "type": "folder"
       },
       {
-        "type": "folder",
-        "value": "rider/tests"
+        "value": "rider/tests",
+        "type": "folder"
       },
       {
-        "type": "file",
-        "value": "package.json"
+        "value": "package.json",
+        "type": "file"
       }
     ],
     "include": []

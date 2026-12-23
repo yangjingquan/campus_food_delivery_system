@@ -11,4 +11,17 @@
 .payment-page .card .small { margin-top: 4px; }
 .payment-page .payment-total .price { font-size: 20px; }
 .payment-page .card .split { margin-top: 16px; padding-top: 13px; }
-.payment-page .column { gap: 11px; }
+.payment-page .column { gap: 12px; }
+.payment-links { display: flex; align-items: center; }
+.payment-page .payment-links button {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.payment-links image { flex: none; width: 19px; height: 19px; }
+.payment-divider { width: 1px; height: 16px; background: rgba(41, 44, 41, .24); }

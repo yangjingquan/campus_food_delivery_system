@@ -22,7 +22,7 @@
         </view>
         <button wx:elif="{{user}}" class="profile-name" bindtap="editNickname" disabled="{{working}}"
           aria-label="修改昵称 {{user.displayName}}">{{user.displayName}}</button>
-        <view wx:else class="guest-title">欢迎来到寝食记</view>
+        <view wx:else class="guest-title">欢迎来到寝食生活</view>
         <view class="profile-status">{{user ? '已登录 · 校园用户' : '登录后可下单及查看本人订单'}}</view>
         <button wx:if="{{user && !editingNickname}}" class="nickname-link" bindtap="editNickname" disabled="{{working}}">
           <image src="/assets/v3-pencil.svg" aria-hidden="true"/>修改昵称
@@ -55,7 +55,7 @@
     <button class="menurow" data-action="roles" bindtap="open"><view class="service-icon"><image src="/assets/v3-roles.svg" aria-hidden="true"/></view><text>切换角色</text><view class="chevron" aria-hidden="true"/></button>
     <button class="menurow" open-type="contact"><view class="service-icon"><image src="/assets/v3-support.svg" aria-hidden="true"/></view><text>联系平台客服</text><view class="chevron" aria-hidden="true"/></button>
     <button class="menurow" data-action="privacy" bindtap="open"><view class="service-icon"><image src="/assets/v3-privacy.svg" aria-hidden="true"/></view><text>隐私与服务说明</text><view class="chevron" aria-hidden="true"/></button>
-    <button class="menurow" data-action="about" bindtap="open"><view class="service-icon"><image src="/assets/v3-about.svg" aria-hidden="true"/></view><text>关于寝食记</text><view class="chevron" aria-hidden="true"/></button>
+    <button class="menurow" data-action="about" bindtap="open"><view class="service-icon"><image src="/assets/v3-about.svg" aria-hidden="true"/></view><text>关于寝食生活</text><view class="chevron" aria-hidden="true"/></button>
   </view>
   <button wx:if="{{user}}" class="btn outline logout-btn" bindtap="logout" loading="{{working && !profileAction}}" disabled="{{working}}">退出登录</button>
   <view wx:if="{{loginProfile}}" class="dialog-scrim" catchtouchmove="blockDialogScroll">

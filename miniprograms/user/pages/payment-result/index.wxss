@@ -13,4 +13,9 @@
 .result-order .kv { margin-top: 8px; }
 .price-inline { color: var(--accent); font-weight: 700; font-variant-numeric: tabular-nums; }
 .result-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
-.result-bottom-actions { display: grid; gap: 10px; }
+.result-bottom-actions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 12px;
+}

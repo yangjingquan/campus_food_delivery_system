@@ -31,8 +31,17 @@
       <button wx:if="{{payment.status === 'UNPAID' && !expired}}" class="btn wide" loading="{{paying}}" disabled="{{paying}}" bindtap="pay">
         {{payment.mode === 'mock' ? '模拟支付' : '微信支付'}} {{amountText}}
       </button>
-      <button class="btn secondary wide" disabled="{{paying}}" bindtap="result">查询支付结果</button>
-      <button class="btn outline wide" bindtap="backCart">返回订单列表</button>
+      <view class="payment-links">
+        <button disabled="{{paying}}" bindtap="result">
+          <image src="/assets/payment-refresh.svg" aria-hidden="true"/>
+          <text>查询支付结果</text>
+        </button>
+        <view class="payment-divider" aria-hidden="true"/>
+        <button bindtap="backCart">
+          <image src="/assets/payment-receipt.svg" aria-hidden="true"/>
+          <text>返回订单列表</text>
+        </button>
+      </view>
     </view>
   </block>
 </view>

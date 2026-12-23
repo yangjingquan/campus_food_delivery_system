@@ -18,7 +18,7 @@
     "pages/roles/index"
   ],
   "window": {
-    "navigationBarTitleText": "寝食记",
+    "navigationBarTitleText": "寝食生活",
     "navigationBarBackgroundColor": "#F6F5F0",
     "navigationBarTextStyle": "black",
     "backgroundColor": "#F6F5F0",
