@@ -33,7 +33,7 @@ register({
       const image = await api.photo('/profile/ordering-code');
       wx.previewImage({ current: image, urls: [image] });
     } catch (error) {
-      this.setData({ codeError: '点餐码暂不可用，请确认用户端小程序已发布后重试。' });
+      this.setData({ codeError: '暂时无法获取点餐码，请稍后重试。若仍失败，请联系管理员。' });
     } finally {
       this.setData({ codeLoading: false });
     }

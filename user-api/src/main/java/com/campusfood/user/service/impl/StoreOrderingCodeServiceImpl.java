@@ -12,10 +12,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
@@ -61,12 +63,9 @@ public class StoreOrderingCodeServiceImpl implements IStoreOrderingCodeService {
         try {
             String token = token(credentials, null);
             for (int attempt = 0; attempt < 2; attempt++) {
-                var response = http.post()
-                        .uri(API + "/wxa/getwxacodeunlimit?access_token={token}", token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body(Map.of("scene", merchant, "page", "pages/store/index", "env_version", "release",
-                                     "check_path", true, "width", 430))
-                        .retrieve().toEntity(byte[].class);
+                var response = postJson("/wxa/getwxacodeunlimit", token,
+                        Map.of("scene", merchant, "page", "pages/store/index", "env_version", "release",
+                               "check_path", true, "width", 430));
                 var content = response.getBody();
                 var type = response.getHeaders().getContentType();
                 if (content != null && content.length > 0 && type != null
@@ -82,9 +81,25 @@ public class StoreOrderingCodeServiceImpl implements IStoreOrderingCodeService {
                 LOG.warn("微信生成店铺点餐码失败，错误码 {}", errorCode);
                 break;
             }
-        } catch (RestClientException | tools.jackson.core.JacksonException error) {
-            // HTTP 异常可能带访问令牌，只记录异常类型。
-            LOG.warn("微信店铺点餐码请求失败，异常类型 {}", error.getClass().getSimpleName());
+        } catch (tools.jackson.core.JacksonException error) {
+            LOG.warn("微信店铺点餐码数据解析失败，异常类型 {}", error.getClass().getSimpleName());
+        }
+        throw unavailable();
+    }
+
+    private ResponseEntity<byte[]> postJson(String path, String token, Map<String, ?> payload) {
+        // 微信接口可能拒绝分块传输（HTTP 412），按实际发送的 UTF-8 字节数声明长度。
+        byte[] body = json.writeValueAsBytes(payload);
+        try {
+            var request = token == null ? http.post().uri(API + path)
+                    : http.post().uri(API + path + "?access_token={token}", token);
+            return request.contentType(MediaType.APPLICATION_JSON).contentLength(body.length)
+                    .body(body).retrieve().toEntity(byte[].class);
+        } catch (RestClientResponseException error) {
+            // 只记录固定路径和状态码，完整 URL、异常消息和响应正文可能包含凭据。
+            LOG.warn("微信店铺点餐码请求失败，{} HTTP {}", path, error.getStatusCode().value());
+        } catch (RestClientException error) {
+            LOG.warn("微信店铺点餐码请求失败，{} 异常类型 {}", path, error.getClass().getSimpleName());
         }
         throw unavailable();
     }
@@ -95,10 +110,9 @@ public class StoreOrderingCodeServiceImpl implements IStoreOrderingCodeService {
                 && !cached.value().equals(rejected)) {
             return cached.value();
         }
-        String body = http.post().uri(API + "/cgi-bin/stable_token").contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of("grant_type", "client_credential", "appid", credentials.appId(),
-                             "secret", credentials.appSecret(), "force_refresh", rejected != null))
-                .retrieve().body(String.class);
+        byte[] body = postJson("/cgi-bin/stable_token", null,
+                Map.of("grant_type", "client_credential", "appid", credentials.appId(),
+                       "secret", credentials.appSecret(), "force_refresh", rejected != null)).getBody();
         var result = body == null ? null : json.readTree(body);
         String value = result == null ? "" : result.path("access_token").asText("");
         int seconds = result == null ? 0 : result.path("expires_in").asInt();
@@ -111,6 +125,6 @@ public class StoreOrderingCodeServiceImpl implements IStoreOrderingCodeService {
     }
 
     private static ResponseStatusException unavailable() {
-        return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "微信点餐码暂不可用，请确认用户端小程序已发布");
+        return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "微信点餐码生成失败，请稍后重试或联系管理员");
     }
 }
