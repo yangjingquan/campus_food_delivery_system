@@ -25,3 +25,4 @@ user-api/target/*
 !user-api/src/test/java/com/campusfood/user/service/WechatIdentityServiceTest.java
 !user-api/src/test/java/com/campusfood/user/service/StoreOrderingCodeTest.java
 !merchant-api/src/test/java/com/campusfood/merchant/service/WechatLoginTest.java
+!merchant-api/src/test/java/com/campusfood/merchant/service/ReceiptOptionsTest.java

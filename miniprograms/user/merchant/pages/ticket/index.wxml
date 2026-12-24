@@ -16,16 +16,19 @@
       </view>
       <view class="receipt-lines">
         <view class="receipt-table receipt-table-head"><text>名称</text><text>单价</text><text>数量</text><text>金额</text></view>
-        <block wx:for="{{lines}}" wx:key="index"><view class="receipt-table">
-          <text>{{item.name}}</text><text>{{item.unitPrice}}</text><text>{{item.quantity}}</text><text>{{item.amount}}</text>
-        </view><view wx:if="{{item.optionText}}" class="hint">{{item.optionText}}</view></block>
+        <block wx:for="{{lines}}" wx:key="index">
+          <view class="receipt-table">
+            <text>{{item.name}}</text><text>{{item.unitPrice}}</text><text>{{item.quantity}}</text><text>{{item.amount}}</text>
+          </view>
+          <view wx:for="{{item.optionRows}}" wx:for-item="row" wx:key="*this" class="receipt-option">{{row}}</view>
+        </block>
       </view>
       <view wx:if="{{boxFee}}" class="kv"><text>餐盒费</text><text>{{boxFee}}</text></view>
       <view wx:if="{{!ticket.pickup}}" class="kv"><text>配送费</text><text>{{fee}}</text></view>
       <view class="kv"><text>总金额</text><text class="price">{{paid}}</text></view>
       <view class="kv"><text>{{ticket.pickup ? '取餐地点' : '送货地址'}}</text><text>{{ticket.address}}</text></view>
       <view wx:if="{{ticket.tableware}}" class="kv"><text>餐具要求</text><text>{{ticket.tableware}}</text></view>
-      <view wx:if="{{ticket.remark}}" class="kv"><text>顾客备注</text><text>{{ticket.remark}}</text></view>
+      <view wx:if="{{ticket.remark}}" class="receipt-remark">订单备注：{{ticket.remark}}</view>
       <view class="kv"><text>下单时间</text><text>{{ticket.createdTime}}</text></view>
     </view>
     <view class="card">

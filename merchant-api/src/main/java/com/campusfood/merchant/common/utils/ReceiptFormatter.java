@@ -34,7 +34,7 @@ public class ReceiptFormatter {
                     .append(column(item.get("quantity").toString(), 5))
                     .append(money(item.get("amountCents"))).append("<BR>");
             if (item.get("optionText") instanceof String options && !options.isBlank()) {
-                for (String row : wrap(text(options), 30)) receipt.append("  ").append(row).append("<BR>");
+                appendOptions(receipt, options);
             }
         }
         // 使用中文单位，避免部分热敏打印机将半角人民币符号打印为异常字形。
@@ -55,7 +55,9 @@ public class ReceiptFormatter {
             receipt.append("餐具：").append(text(tableware)).append("<BR>");
         }
         if (ticket.get("remark") instanceof String remark && !remark.isBlank()) {
-            receipt.append("<B>备注：").append(text(remark)).append("</B><BR>");
+            for (String row : wrap("备注：" + text(remark.strip()), 32)) {
+                receipt.append("<B>").append(row).append("</B><BR>");
+            }
         }
         receipt.append("下单时间：").append(time(ticket.get("createdAt"))).append("<BR><BR>");
         String content = receipt.toString();
@@ -63,6 +65,30 @@ public class ReceiptFormatter {
             throw Inputs.invalid("完整小票内容超过打印机 5000 字节限制，请复制小票内容处理");
         }
         return content;
+    }
+
+    /** 使用下单时的分组快照，补打时也不依赖当前菜单。两格缩进归属到上方餐品。 */
+    private void appendOptions(StringBuilder receipt, String options) {
+        for (String group : options.split(" · ")) {
+            if (group.isBlank()) continue;
+            String line = text(group).replaceAll("\\(\\+¥([0-9]+\\.[0-9]{2})\\)", "(+$1元)");
+            // 优先在增加项之间换行，尽量将名称和加价印在同一行。
+            String pending = "";
+            for (String part : line.split("、", -1)) {
+                String joined = pending.isEmpty() ? part : pending + "、" + part;
+                if (!pending.isEmpty() && printWidth(joined) > 30) {
+                    appendOptionLine(receipt, pending);
+                    pending = part;
+                } else {
+                    pending = joined;
+                }
+            }
+            appendOptionLine(receipt, pending);
+        }
+    }
+
+    private void appendOptionLine(StringBuilder receipt, String line) {
+        for (String row : wrap(line, 30)) receipt.append("  ").append(row).append("<BR>");
     }
 
     @SuppressWarnings("unchecked")
@@ -100,9 +126,12 @@ public class ReceiptFormatter {
                 .replaceAll("[\\p{Cntrl}]", " ");
     }
 
+    private int printWidth(String value) {
+        return value.codePoints().map(code -> code < 128 ? 1 : 2).sum();
+    }
+
     private String column(String value, int width) {
-        int actual = value.codePoints().map(code -> code < 128 ? 1 : 2).sum();
-        return value + " ".repeat(Math.max(0, width - actual));
+        return value + " ".repeat(Math.max(0, width - printWidth(value)));
     }
 
     private List<String> wrap(String value, int width) {

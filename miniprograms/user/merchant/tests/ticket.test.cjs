@@ -57,14 +57,24 @@ test('外卖小票单列餐盒费和配送费', async () => {
   assert.match(calls.at(-1), /餐盒费 ¥0\.50\n配送费 ¥2\.00\n总金额 ¥15\.50/);
 });
 
-test('复制小票逐行保留同一餐品的不同口味和加价', async () => {
-  const { page, calls } = pageFor(undefined, { lines: [
-    { name: '麻辣烫', optionText: '口味：微辣 · 炸串：菜卷(+¥2.00)', priceCents: 1600, quantity: 2, amountCents: 3200 },
+test('复制小票逐行保留同一餐品的不同规格、增加项和整单备注', async () => {
+  const { page, calls } = pageFor(undefined, { remark: '不要香菜', tableware: '两份餐具', lines: [
+    { name: '麻辣烫', optionText: '规格：经典 · 口味：微辣 · 炸串：菜卷(+¥2.00)', priceCents: 1600, quantity: 2, amountCents: 3200 },
     { name: '麻辣烫', optionText: '口味：清汤', priceCents: 1400, quantity: 1, amountCents: 1400 }
   ] });
   await page.refresh();
   page.copy();
-  assert.match(calls.at(-1), /¥32\.00\n  口味：微辣 · 炸串：菜卷\(\+¥2\.00\)\n麻辣烫.*¥14\.00\n  口味：清汤/);
+  assert.match(calls.at(-1), /¥32\.00\n  规格：经典\n  口味：微辣\n  炸串：菜卷\(\+¥2\.00\)\n麻辣烫.*¥14\.00\n  口味：清汤/);
+  assert.match(calls.at(-1), /餐具：两份餐具\n备注：不要香菜\n下单时间/);
+  assert.equal(calls.at(-1).split('备注：').length, 2);
+});
+
+test('自取小票只显示有内容的备注和餐具要求', async () => {
+  const { page, calls } = pageFor({ status: 'submitted' }, { fulfillmentType: 'pickup', remark: '   ' });
+  await page.refresh();
+  page.copy();
+  assert.doesNotMatch(calls.at(-1), /备注：|餐具：/);
+  assert.match(calls.at(-1), /到店自取/);
 });
 
 test('旧版接口缺少 printing 时可预览小票，并明确提示更新打印服务', async () => {

@@ -10,6 +10,8 @@
 .receipt-table > text { min-width: 0; overflow-wrap: anywhere; }
 .receipt-table > text:not(:first-child) { text-align: right; }
 .receipt-table-head { color: var(--muted); }
+.receipt-option { padding: 1px 0 2px 12px; font-size: 13px; overflow-wrap: anywhere; }
+.receipt-remark { margin: 8px 0; padding: 8px 10px; background: #fff5e5; border-radius: 6px; font-weight: 700; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ticket-screen .action-dock { gap: 10px; }
 .ticket-screen .action-dock .btn { width: auto; min-width: 0; flex: 1; max-width: 200px; }
 @media (max-width: 350px) {

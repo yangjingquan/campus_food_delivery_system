@@ -33,11 +33,13 @@ register({
       // 旧版小票接口从店铺资料和订单详情补齐预览，缺少打印字段时仍可查看、复制小票。
       const [profile, order] = await Promise.all([
         response.merchantName ? null : api.request('/profile').catch(() => null),
-        response.address ? null : api.request(ui.orderPath(this.id)).catch(() => null)
+        response.address && (canPrint || response.remark != null) ? null : api.request(ui.orderPath(this.id)).catch(() => null)
       ]);
       const delivery = order && order.delivery;
       const ticket = {
         ...response, printing,
+        remark: (response.remark ?? order?.remark ?? '').trim(),
+        tableware: (response.tableware ?? order?.tableware ?? '').trim(),
         pickup: response.fulfillmentType === 'pickup',
         pickupCode: response.pickupCode || (response.pickupNumber ? '#' + response.pickupNumber : ''),
         merchantName: response.merchantName || (profile && profile.store && profile.store.name) || '商户小票',
@@ -51,7 +53,8 @@ register({
         printLabel: printLabels[printing.status] || '请刷新状态',
         printPending: ['waiting', 'sending'].includes(printing.status),
         lines: ticket.lines.map(item => ({
-          ...item, unitPrice: ui.money(item.priceCents), amount: ui.money(item.amountCents)
+          ...item, unitPrice: ui.money(item.priceCents), amount: ui.money(item.amountCents),
+          optionRows: (item.optionText || '').split(' · ').filter(row => row.trim())
         }))
       });
       if (this.visible && this.data.printPending) {
@@ -81,13 +84,19 @@ register({
   copy() {
     const { ticket, store, fee, boxFee, paid, lines } = this.data;
     const pickupCode = ticket.pickupCode ? [ticket.pickupCode] : [];
-    const items = lines.map(item => item.name + '  ' + item.unitPrice + ' × ' + item.quantity + '  ' + item.amount + (item.optionText ? '\n  ' + item.optionText : ''));
+    const items = lines.map(item => [
+      item.name + '  ' + item.unitPrice + ' × ' + item.quantity + '  ' + item.amount,
+      ...item.optionRows.map(row => '  ' + row)
+    ].join('\n'));
     wx.setClipboardData({
       data: [store.name, ...pickupCode, ...(ticket.pickup ? ['到店自取'] : []),
         '订单号 ' + ticket.id, '名称  单价  数量  金额', ...items, '----------------',
         ...(boxFee ? ['餐盒费 ' + boxFee] : []),
         ...(ticket.pickup ? [] : ['配送费 ' + fee]), '总金额 ' + paid,
-        (ticket.pickup ? '取餐地点 ' : '送货地址 ') + ticket.address, '下单时间 ' + ticket.createdTime,
+        (ticket.pickup ? '取餐地点 ' : '送货地址 ') + ticket.address,
+        ...(ticket.tableware ? ['餐具：' + ticket.tableware] : []),
+        ...(ticket.remark ? ['备注：' + ticket.remark] : []),
+        '下单时间 ' + ticket.createdTime,
         ...(ticket.code ? ['领取码 ' + ticket.code] : [])].join('\n')
     });
   }
